@@ -1,5 +1,5 @@
 /* Service worker Nazam Aceh - naikkan VERSION setiap kali file diperbarui */
-const VERSION = 'nazam-aceh-v2';
+const VERSION = 'nazam-aceh-v3';
 const SHELL = ['./', './index.html', './manifest.json',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
