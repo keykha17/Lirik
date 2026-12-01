@@ -19,7 +19,7 @@
       var LIGHT_BG = "#e4e7eb";
       var DARK_BG  = "#181c24";
 
-      function resolveInitialDark() {
+      function getInitialDark() {
         try {
           var mode = localStorage.getItem("lyric_theme_mode") || "manual";
           if (mode === "auto") {
@@ -32,15 +32,16 @@
         }
       }
 
-      var initialDark = resolveInitialDark();
-      var initialBg = initialDark ? DARK_BG : LIGHT_BG;
+      var initDark = getInitialDark();
+      var initBg = initDark ? DARK_BG : LIGHT_BG;
 
-      document.documentElement.setAttribute("data-theme", initialDark ? "dark" : "light");
-      document.documentElement.style.colorScheme = initialDark ? "dark" : "light";
-      document.documentElement.style.backgroundColor = initialBg;
+      document.documentElement.setAttribute("data-theme", initDark ? "dark" : "light");
+      document.documentElement.classList.toggle("dark-theme", initDark);
+      document.documentElement.style.colorScheme = initDark ? "dark" : "light";
+      document.documentElement.style.backgroundColor = initBg;
 
-      var initMeta = document.getElementById("metaThemeColor");
-      if (initMeta) initMeta.setAttribute("content", initialBg);
+      var metaEl = document.getElementById("metaThemeColor");
+      if (metaEl) metaEl.setAttribute("content", initBg);
 
       try {
         var base = location.href.split("#")[0].split("?")[0];
@@ -48,65 +49,29 @@
         var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="bgG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#232836"/><stop offset="100%" stop-color="#181c24"/></linearGradient><linearGradient id="accG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#818cf8"/><stop offset="100%" stop-color="#4f46e5"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#bgG)"/><circle cx="256" cy="228" r="112" fill="url(#accG)"/><text x="256" y="242" text-anchor="middle" dominant-baseline="middle" fill="#ffffff" font-family="Amiri,serif" font-size="140" font-weight="700">ن</text><text x="256" y="424" text-anchor="middle" fill="#e2e8f0" font-family="Inter,system-ui,sans-serif" font-size="36" font-weight="800" letter-spacing="3">NAZAM ACEH</text></svg>';
         var svgUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 
-        function createManifestDataUrl(isDark, png192, png512) {
-          var bg = isDark ? DARK_BG : LIGHT_BG;
-          var icons = (png192 && png512) ? [
-            { src: png192, sizes: "192x192", type: "image/png", purpose: "any" },
-            { src: png512, sizes: "512x512", type: "image/png", purpose: "any" },
-            { src: png512, sizes: "512x512", type: "image/png", purpose: "maskable" }
-          ] : [
-            { src: svgUrl, sizes: "512x512", type: "image/svg+xml", purpose: "any" }
-          ];
-          var m = {
-            name: "Nazam & Lirik Aceh",
-            short_name: "Nazam Aceh",
-            lang: "id",
-            start_url: base,
-            scope: scopeUrl,
-            id: base,
-            display: "standalone",
-            orientation: "portrait",
-            background_color: bg,
-            theme_color: bg,
-            icons: icons
-          };
-          return "data:application/manifest+json;charset=utf-8," + encodeURIComponent(JSON.stringify(m));
-        }
-
-        window.__buildNazamManifestUrl = function (isDark) {
-          return createManifestDataUrl(isDark, window.__nazamPng192, window.__nazamPng512);
+        var manifestObj = {
+          name: "Nazam & Lirik Aceh",
+          short_name: "Nazam Aceh",
+          lang: "id",
+          start_url: base,
+          scope: scopeUrl,
+          id: base,
+          display: "standalone",
+          orientation: "portrait",
+          background_color: initBg,
+          theme_color: initBg,
+          icons: [{ src: svgUrl, sizes: "512x512", type: "image/svg+xml", purpose: "any" }]
         };
-
-        var initialManifest = document.getElementById("pwaManifestLink");
-        if (initialManifest) {
-          initialManifest.href = createManifestDataUrl(initialDark, null, null);
+        var manifestLink = document.getElementById("pwaManifestLink");
+        if (manifestLink) {
+          manifestLink.href = "data:application/manifest+json;charset=utf-8," + encodeURIComponent(JSON.stringify(manifestObj));
         }
-
-        var img = new Image();
-        img.onload = function () {
-          try {
-            function png(size) {
-              var c = document.createElement("canvas");
-              c.width = c.height = size;
-              c.getContext("2d").drawImage(img, 0, 0, size, size);
-              return c.toDataURL("image/png");
-            }
-            window.__nazamPng192 = png(192);
-            window.__nazamPng512 = png(512);
-            var ap = document.getElementById("appAppleIcon");
-            if (ap) ap.href = window.__nazamPng512;
-            var linkEl = document.getElementById("pwaManifestLink");
-            if (linkEl && !linkEl.dataset.locked) {
-              linkEl.href = window.__buildNazamManifestUrl(initialDark);
-              linkEl.dataset.locked = "1";
-            }
-          } catch (e) {}
-        };
-        img.src = svgUrl;
 
         document.addEventListener("DOMContentLoaded", function () {
           var fav = document.getElementById("appFavicon");
           if (fav) fav.href = svgUrl;
+          var ap = document.getElementById("appAppleIcon");
+          if (ap) ap.href = svgUrl;
         });
       } catch (e) {}
     })();
@@ -149,19 +114,16 @@
             background-color: var(--bg-main);
             color: var(--text-main);
             font-family: 'Plus Jakarta Sans', sans-serif;
-            transition: background-color 0.3s ease, color 0.3s ease;
         }
 
         .app-top-bar {
             background-color: var(--bg-main);
             padding-top: calc(env(safe-area-inset-top, 0px) + 0.35rem);
-            transition: background-color 0.3s ease;
         }
 
         .app-bottom-nav {
             background-color: var(--bg-main);
             padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.35rem);
-            transition: background-color 0.3s ease;
         }
 
         .neu-card {
@@ -173,7 +135,7 @@
         .neu-btn {
             background: var(--bg-main);
             box-shadow: var(--shadow-dark), var(--shadow-light);
-            transition: all 0.18s ease;
+            transition: transform 0.15s ease;
             display: inline-flex;
             align-items: center;
             justify-content: center;
@@ -221,7 +183,6 @@
             border-radius: 0.65rem;
             padding: 0.5rem 0.75rem;
             margin-bottom: 0.25rem;
-            transition: all 0.2s ease;
         }
 
         .neu-in-emboss {
@@ -230,7 +191,6 @@
             border-radius: 0.65rem;
             padding: 0.5rem 0.75rem;
             margin-bottom: 0.25rem;
-            transition: all 0.2s ease;
         }
 
         .neu-none {
@@ -238,7 +198,6 @@
             box-shadow: none;
             padding: 0.25rem 0.35rem;
             margin-bottom: 0.2rem;
-            transition: all 0.2s ease;
         }
 
         .font-lora { font-family: 'Lora', serif; }
@@ -253,26 +212,17 @@
         }
         .lyric-paragraph.highlighted.was-in {
             box-shadow: var(--shadow-dark), var(--shadow-light) !important;
-            transform: scale(1.01);
             font-weight: 600;
             border-left: 3px solid var(--accent);
         }
         .lyric-paragraph.highlighted.was-out {
             box-shadow: var(--inset-light) !important;
-            transform: scale(0.99);
             font-weight: 600;
             border-left: 3px solid var(--accent);
         }
 
-        .modal-header-container {
-            transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-            will-change: transform, opacity;
-        }
         .header-hidden {
-            transform: translateY(-120%);
-            opacity: 0;
-            pointer-events: none;
-            position: absolute;
+            display: none;
         }
 
         ins.adsbygoogle[data-ad-status="unfilled"],
@@ -281,35 +231,18 @@
         }
 
         @keyframes slideUp {
-            from { transform: translateY(100%); opacity: 0; }
+            from { transform: translateY(16px); opacity: 0; }
             to { transform: translateY(0); opacity: 1; }
         }
         .animate-slide-up {
-            animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            animation: slideUp 0.2s ease-out forwards;
         }
     </style>
 </head>
 <body class="min-h-screen pb-24 select-none">
 
-    <!-- DIALOG KONFIRMASI KELUAR APLIKASI -->
-    <div id="exitConfirmModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm hidden">
-        <div class="neu-card p-6 w-full max-w-sm space-y-5 text-center">
-            <div class="w-12 h-12 mx-auto neu-inset rounded-2xl flex items-center justify-center text-lg font-bold opacity-80">
-                <i class="fa-solid fa-power-off"></i>
-            </div>
-            <div class="space-y-1">
-                <h3 class="text-base font-bold">Keluar Aplikasi?</h3>
-                <p class="text-xs opacity-70 leading-relaxed">Apakah Anda yakin ingin keluar dari aplikasi pembaca Nazam Aceh?</p>
-            </div>
-            <div class="grid grid-cols-2 gap-3 pt-1">
-                <button onclick="confirmExitApp(false)" class="neu-btn btn-action w-full opacity-80">Batal</button>
-                <button onclick="confirmExitApp(true)" class="neu-btn btn-action w-full text-red-500 font-bold">Ya, Keluar</button>
-            </div>
-        </div>
-    </div>
-
     <!-- MAIN CONTAINER -->
-    <div id="mainApp" class="max-w-4xl mx-auto p-4 md:p-6 space-y-5 transition-all duration-300">
+    <div id="mainApp" class="max-w-4xl mx-auto p-4 md:p-6 space-y-5">
         
         <header class="app-top-bar sticky top-0 z-30 flex items-center justify-between pb-2">
             <div class="min-w-0 pr-3">
@@ -320,31 +253,31 @@
                 </div>
             </div>
             <div class="flex items-center gap-2.5 shrink-0">
-                <button onclick="installWebApp()" class="btn-install neu-btn btn-icon text-indigo-500" title="Pasang Aplikasi">
+                <button type="button" onclick="installWebApp()" class="btn-install neu-btn btn-icon text-indigo-500" title="Pasang Aplikasi">
                     <i class="fa-solid fa-download"></i>
                 </button>
-                <button onclick="syncFromCloud(true)" class="neu-btn btn-icon" title="Perbarui Data dari Server">
+                <button type="button" onclick="syncFromCloud(true)" class="neu-btn btn-icon" title="Perbarui Data dari Server">
                     <i id="syncIcon" class="fa-solid fa-rotate"></i>
                 </button>
-                <button onclick="toggleThemeMode()" class="neu-btn btn-icon" title="Ganti Tema">
+                <button type="button" onclick="toggleThemeMode()" class="neu-btn btn-icon" title="Ganti Tema">
                     <i id="themeIcon" class="fa-solid fa-moon"></i>
                 </button>
-                <button onclick="openSettings()" id="nav-settings-btn" class="neu-btn btn-icon" title="Pengaturan Tampilan">
+                <button type="button" onclick="openSettings()" id="nav-settings-btn" class="neu-btn btn-icon" title="Pengaturan Tampilan">
                     <i class="fa-solid fa-gear"></i>
                 </button>
             </div>
         </header>
 
         <nav class="app-bottom-nav grid grid-cols-3 gap-2.5 p-1.5 neu-inset rounded-2xl">
-            <button onclick="switchTab('explore')" id="nav-explore" class="neu-btn h-12 rounded-xl font-semibold text-xs active flex-col !gap-1">
+            <button type="button" onclick="switchTab('explore')" id="nav-explore" class="neu-btn h-12 rounded-xl font-semibold text-xs active flex-col !gap-1">
                 <i class="fa-solid fa-compass text-sm"></i>
                 <span>Jelajah</span>
             </button>
-            <button onclick="switchTab('search')" id="nav-search" class="neu-btn h-12 rounded-xl font-semibold text-xs flex-col !gap-1">
+            <button type="button" onclick="switchTab('search')" id="nav-search" class="neu-btn h-12 rounded-xl font-semibold text-xs flex-col !gap-1">
                 <i class="fa-solid fa-magnifying-glass text-sm"></i>
                 <span>Cari</span>
             </button>
-            <button onclick="switchTab('library')" id="nav-library" class="neu-btn h-12 rounded-xl font-semibold text-xs flex-col !gap-1">
+            <button type="button" onclick="switchTab('library')" id="nav-library" class="neu-btn h-12 rounded-xl font-semibold text-xs flex-col !gap-1">
                 <i class="fa-solid fa-bookmark text-sm"></i>
                 <span>Favorit (<span id="favBadgeCount">0</span>)</span>
             </button>
@@ -406,7 +339,7 @@
             <div class="neu-inset px-3 h-12 flex items-center gap-2.5">
                 <i class="fa-solid fa-magnifying-glass text-sm opacity-60"></i>
                 <input type="text" id="searchInput" oninput="handleSearch()" placeholder="Cari judul, kategori, atau potongan bait..." class="w-full bg-transparent text-sm outline-none">
-                <button onclick="clearSearch()" id="clearSearchBtn" class="hidden neu-btn w-8 h-8 rounded-lg text-xs opacity-80">
+                <button type="button" onclick="clearSearch()" id="clearSearchBtn" class="hidden neu-btn w-8 h-8 rounded-lg text-xs opacity-80">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
@@ -428,7 +361,7 @@
         <section id="view-settings" class="space-y-4 hidden">
             <div class="flex items-center justify-between">
                 <h3 class="font-bold text-sm uppercase tracking-wider opacity-80">Pengaturan Tampilan & Data</h3>
-                <button onclick="switchTab('explore')" class="neu-btn btn-action">
+                <button type="button" onclick="switchTab('explore')" class="neu-btn btn-action">
                     <i class="fa-solid fa-arrow-left"></i>
                     <span>Kembali</span>
                 </button>
@@ -501,11 +434,11 @@
                     <span class="text-xs font-bold uppercase tracking-wider opacity-70 block">Penyimpanan Offline</span>
                     <p class="text-[11px] opacity-70" id="offlineStorageInfo">Memeriksa penyimpanan lokal...</p>
                     <div class="grid grid-cols-2 gap-3 pt-1">
-                        <button onclick="exportOfflineBackup()" class="neu-btn btn-action w-full">
+                        <button type="button" onclick="exportOfflineBackup()" class="neu-btn btn-action w-full">
                             <i class="fa-solid fa-download"></i>
                             <span>Ekspor JSON</span>
                         </button>
-                        <button onclick="syncFromCloud(true)" class="neu-btn btn-action w-full">
+                        <button type="button" onclick="syncFromCloud(true)" class="neu-btn btn-action w-full">
                             <i class="fa-solid fa-cloud-arrow-down"></i>
                             <span>Perbarui Data</span>
                         </button>
@@ -520,25 +453,25 @@
     <div id="readModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md hidden flex flex-col p-2 md:p-4">
         <div id="readModalCard" class="neu-card w-full h-full flex flex-col p-3 md:p-5 space-y-3 mx-auto overflow-hidden relative">
             
-            <div id="modalHeader" class="modal-header-container flex items-center justify-between gap-2 border-b pb-3 border-black/10 dark:border-white/10 shrink-0 bg-inherit">
+            <div id="modalHeader" class="flex items-center justify-between gap-2 border-b pb-3 border-black/10 dark:border-white/10 shrink-0 bg-inherit">
                 <div class="min-w-0 pr-1">
                     <span id="readCategoryBadge" class="text-[10px] font-bold uppercase tracking-wider opacity-60 block">Nazam</span>
                     <h2 id="readTitle" class="text-base md:text-xl font-bold truncate"></h2>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
-                    <button onclick="toggleAutoScroll()" id="autoScrollBtn" class="neu-btn btn-icon" title="Gulir Otomatis">
+                    <button type="button" onclick="toggleAutoScroll()" id="autoScrollBtn" class="neu-btn btn-icon" title="Gulir Otomatis">
                         <i class="fa-solid fa-angles-down"></i>
                     </button>
-                    <button onclick="copyCurrentLyric()" class="neu-btn btn-icon" title="Salin Teks">
+                    <button type="button" onclick="copyCurrentLyric()" class="neu-btn btn-icon" title="Salin Teks">
                         <i class="fa-regular fa-copy"></i>
                     </button>
-                    <button onclick="toggleInReaderSettings()" class="neu-btn btn-icon" title="Pengaturan Teks">
+                    <button type="button" onclick="toggleInReaderSettings()" class="neu-btn btn-icon" title="Pengaturan Teks">
                         <i class="fa-solid fa-sliders"></i>
                     </button>
-                    <button onclick="toggleFavoriteCurrent()" id="readFavBtn" class="neu-btn btn-icon" title="Simpan Favorit">
+                    <button type="button" onclick="toggleFavoriteCurrent()" id="readFavBtn" class="neu-btn btn-icon" title="Simpan Favorit">
                         <i class="fa-regular fa-bookmark"></i>
                     </button>
-                    <button onclick="closeReadModal()" class="neu-btn btn-icon" title="Tutup">
+                    <button type="button" onclick="closeReadModal()" class="neu-btn btn-icon" title="Tutup">
                         <i class="fa-solid fa-xmark"></i>
                     </button>
                 </div>
@@ -547,17 +480,17 @@
             <div id="autoScrollBar" class="hidden flex items-center justify-between gap-2 px-3 py-2 neu-inset rounded-xl text-xs shrink-0">
                 <span class="font-semibold truncate"><i class="fa-solid fa-person-walking mr-1.5 text-indigo-500"></i>Gulir Otomatis</span>
                 <div class="flex items-center gap-2 shrink-0">
-                    <button onclick="changeScrollSpeed(-1)" class="neu-btn w-8 h-8 rounded-lg font-bold">-</button>
+                    <button type="button" onclick="changeScrollSpeed(-1)" class="neu-btn w-8 h-8 rounded-lg font-bold">-</button>
                     <span id="scrollSpeedLabel" class="font-mono w-8 text-center font-bold">1x</span>
-                    <button onclick="changeScrollSpeed(1)" class="neu-btn w-8 h-8 rounded-lg font-bold">+</button>
-                    <button onclick="toggleAutoScroll()" class="neu-btn h-8 px-3 rounded-lg text-red-500 font-bold">Stop</button>
+                    <button type="button" onclick="changeScrollSpeed(1)" class="neu-btn w-8 h-8 rounded-lg font-bold">+</button>
+                    <button type="button" onclick="toggleAutoScroll()" class="neu-btn h-8 px-3 rounded-lg text-red-500 font-bold">Stop</button>
                 </div>
             </div>
 
             <div id="inReaderSettingsPanel" class="hidden absolute inset-x-0 bottom-0 z-30 neu-card p-5 space-y-4 text-xs shadow-2xl border-t border-black/10 dark:border-white/10 rounded-t-3xl rounded-b-none max-h-[85vh] overflow-y-auto animate-slide-up">
                 <div class="flex items-center justify-between font-bold border-b pb-3 border-black/10 dark:border-white/10">
                     <span class="text-sm"><i class="fa-solid fa-sliders mr-2 opacity-70"></i>Pengaturan Teks Baca</span>
-                    <button onclick="toggleInReaderSettings()" class="neu-btn btn-icon"><i class="fa-solid fa-xmark"></i></button>
+                    <button type="button" onclick="toggleInReaderSettings()" class="neu-btn btn-icon"><i class="fa-solid fa-xmark"></i></button>
                 </div>
                 
                 <div class="space-y-4 pb-2">
@@ -651,27 +584,43 @@
             });
         }
 
-        function syncStatusBarWithTheme(isDark) {
+        function applyThemeState(isDark) {
             const bgColor = isDark ? "#181c24" : "#e4e7eb";
             const mode = isDark ? "dark" : "light";
 
             document.documentElement.setAttribute("data-theme", mode);
+            document.documentElement.classList.toggle("dark-theme", isDark);
             document.documentElement.style.colorScheme = mode;
             document.documentElement.style.backgroundColor = bgColor;
 
-            let mt = document.getElementById("metaThemeColor");
-            if (!mt) {
-                mt = document.createElement("meta");
-                mt.id = "metaThemeColor";
-                mt.name = "theme-color";
-                document.head.appendChild(mt);
+            if (document.body) {
+                document.body.classList.toggle("dark-theme", isDark);
             }
-            mt.setAttribute("content", bgColor);
 
-            const manifestLink = document.getElementById("pwaManifestLink");
-            if (manifestLink && typeof window.__buildNazamManifestUrl === "function" && !manifestLink.dataset.locked) {
-                manifestLink.href = window.__buildNazamManifestUrl(isDark);
-                manifestLink.dataset.locked = "1";
+            const icon = document.getElementById("themeIcon");
+            if (icon) icon.className = isDark ? "fa-solid fa-sun" : "fa-solid fa-moon";
+
+            const mt = document.getElementById("metaThemeColor");
+            if (mt) mt.setAttribute("content", bgColor);
+        }
+
+        function toggleThemeMode() {
+            const isDark = !document.documentElement.classList.contains("dark-theme");
+            applyThemeState(isDark);
+            try { localStorage.setItem("lyric_theme_manual", isDark ? "dark" : "light"); } catch (e) {}
+        }
+
+        function applyThemeModeSetting() {
+            const sel = document.getElementById("settingThemeMode");
+            const mode = sel ? sel.value : (localStorage.getItem("lyric_theme_mode") || "manual");
+            try { localStorage.setItem("lyric_theme_mode", mode); } catch (e) {}
+
+            if (mode === "auto") {
+                const hour = new Date().getHours();
+                applyThemeState(hour < 6 || hour >= 18);
+            } else {
+                const manualTheme = localStorage.getItem("lyric_theme_manual") || "light";
+                applyThemeState(manualTheme === "dark");
             }
         }
 
@@ -692,18 +641,6 @@
             }
 
             slot.classList.remove('hidden');
-
-            if (!ins._adsObserved && typeof MutationObserver !== 'undefined') {
-                ins._adsObserved = true;
-                const obs = new MutationObserver(() => {
-                    if (ins.getAttribute('data-ad-status') === 'unfilled') {
-                        slot.classList.add('hidden');
-                    } else if (navigator.onLine && ins.getAttribute('data-ad-status') === 'filled') {
-                        slot.classList.remove('hidden');
-                    }
-                });
-                obs.observe(ins, { attributes: true, attributeFilter: ['data-ad-status'] });
-            }
 
             try {
                 (window.adsbygoogle = window.adsbygoogle || []).push({});
@@ -756,6 +693,7 @@
 
         function showToast(msg) {
             const el = document.getElementById('toastMsg');
+            if (!el) return;
             el.innerText = msg;
             el.classList.remove('hidden');
             clearTimeout(el._timer);
@@ -765,6 +703,7 @@
         function setSyncStatus(state, text) {
             const dot = document.getElementById('syncStatusDot');
             const label = document.getElementById('syncStatusText');
+            if (!dot || !label) return;
             dot.className = 'w-2 h-2 rounded-full inline-block shrink-0 ' + (
                 state === 'online' ? 'bg-emerald-500' :
                 state === 'syncing' ? 'bg-indigo-500 animate-pulse' : 'bg-amber-500'
@@ -890,27 +829,6 @@
                 refreshAdBanner();
                 setSyncStatus('offline', `Mode Offline (${lyricsData.length} judul siap dibaca)`);
             });
-
-            history.pushState({ page: 'main' }, '', '');
-            window.addEventListener('popstate', () => {
-                const readModal = document.getElementById('readModal');
-                const settingsView = document.getElementById('view-settings');
-                const readerSettings = document.getElementById('inReaderSettingsPanel');
-
-                if (!readerSettings.classList.contains('hidden')) {
-                    readerSettings.classList.add('hidden');
-                    history.pushState({ page: 'main' }, '', '');
-                } else if (!readModal.classList.contains('hidden')) {
-                    closeReadModal();
-                    history.pushState({ page: 'main' }, '', '');
-                } else if (!settingsView.classList.contains('hidden')) {
-                    switchTab('explore');
-                    history.pushState({ page: 'main' }, '', '');
-                } else {
-                    document.getElementById('exitConfirmModal').classList.remove('hidden');
-                    history.pushState({ page: 'main' }, '', '');
-                }
-            });
         });
 
         function renderAllViews() {
@@ -918,14 +836,16 @@
             renderExplore();
             renderLibrary();
             renderContinueReading();
-            document.getElementById('favBadgeCount').innerText = favorites.length;
+            const badge = document.getElementById('favBadgeCount');
+            if (badge) badge.innerText = favorites.length;
         }
 
         function renderCategories() {
             const bar = document.getElementById('categoryFilterBar');
+            if (!bar) return;
             const cats = ['Semua', ...new Set(lyricsData.map(i => i.category || 'Nazam Aceh'))];
             bar.innerHTML = cats.map(cat => `
-                <button onclick="selectCategory('${cat.replace(/'/g, "\\'")}')" class="neu-btn h-9 px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap ${activeCategory === cat ? 'active text-indigo-500' : 'opacity-80'}">
+                <button type="button" onclick="selectCategory('${cat.replace(/'/g, "\\'")}')" class="neu-btn h-9 px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap ${activeCategory === cat ? 'active text-indigo-500' : 'opacity-80'}">
                     ${cat}
                 </button>
             `).join('');
@@ -940,6 +860,7 @@
         function renderContinueReading() {
             const lastId = localStorage.getItem(LAST_READ_KEY);
             const card = document.getElementById('continueReadingCard');
+            if (!card) return;
             const item = lyricsData.find(i => i.id === lastId);
             if (item) {
                 document.getElementById('lastReadTitle').innerText = item.title;
@@ -973,7 +894,6 @@
             }
             if (tab === 'search') {
                 handleSearch();
-                setTimeout(() => document.getElementById('searchInput').focus(), 100);
             }
             if (tab === 'library') renderLibrary();
         }
@@ -994,6 +914,7 @@
 
         function renderExplore() {
             const listEl = document.getElementById('exploreList');
+            if (!listEl) return;
             const filtered = activeCategory === 'Semua'
                 ? lyricsData
                 : lyricsData.filter(i => (i.category || 'Nazam Aceh') === activeCategory);
@@ -1004,7 +925,7 @@
                 return;
             }
             listEl.innerHTML = filtered.map(item => `
-                <div onclick="openReadModal('${item.id}')" class="neu-card p-4 flex items-center justify-between gap-3 cursor-pointer hover:scale-[1.005] transition-transform">
+                <div onclick="openReadModal('${item.id}')" class="neu-card p-4 flex items-center justify-between gap-3 cursor-pointer">
                     <div class="min-w-0">
                         <div class="flex items-center gap-2">
                             <h4 class="font-bold text-sm truncate">${escapeHTML(item.title)}</h4>
@@ -1057,6 +978,7 @@
 
         function renderLibrary() {
             const listEl = document.getElementById('libraryList');
+            if (!listEl) return;
             const saved = lyricsData.filter(i => favorites.includes(i.id));
             if (saved.length === 0) {
                 listEl.innerHTML = `<p class="text-xs opacity-60 text-center py-8">Belum ada lirik yang disimpan ke favorit.</p>`;
@@ -1114,9 +1036,9 @@
         function handleModalScroll(el) {
             const header = document.getElementById('modalHeader');
             const currentScrollTop = el.scrollTop;
-            if (currentScrollTop > lastScrollTop && currentScrollTop > 12) {
+            if (currentScrollTop > lastScrollTop && currentScrollTop > 16) {
                 header.classList.add('header-hidden');
-            } else if (currentScrollTop < lastScrollTop - 4 || currentScrollTop <= 5) {
+            } else if (currentScrollTop < lastScrollTop - 6 || currentScrollTop <= 5) {
                 header.classList.remove('header-hidden');
             }
             lastScrollTop = Math.max(0, currentScrollTop);
@@ -1334,40 +1256,6 @@
                 localStorage.setItem('lyric_highlight', highlight);
                 localStorage.setItem('lyric_align', align);
             } catch (e) {}
-        }
-
-        function applyThemeState(isDark) {
-            document.body.classList.toggle('dark-theme', isDark);
-            document.getElementById('themeIcon').className = isDark ? "fa-solid fa-sun" : "fa-solid fa-moon";
-            syncStatusBarWithTheme(isDark);
-        }
-
-        function toggleThemeMode() {
-            const isDark = !document.body.classList.contains('dark-theme');
-            applyThemeState(isDark);
-            try { localStorage.setItem('lyric_theme_manual', isDark ? 'dark' : 'light'); } catch (e) {}
-        }
-
-        function applyThemeModeSetting() {
-            const mode = document.getElementById('settingThemeMode').value;
-            try { localStorage.setItem('lyric_theme_mode', mode); } catch (e) {}
-
-            if (mode === 'auto') {
-                const hour = new Date().getHours();
-                const isNight = hour < 6 || hour >= 18;
-                applyThemeState(isNight);
-            } else {
-                const manualTheme = localStorage.getItem('lyric_theme_manual') || 'light';
-                applyThemeState(manualTheme === 'dark');
-            }
-        }
-
-        function confirmExitApp(isYes) {
-            if (isYes) {
-                window.close();
-                showToast('Silakan tutup tab atau keluar dari aplikasi.');
-            }
-            document.getElementById('exitConfirmModal').classList.add('hidden');
         }
     </script>
 </body>
