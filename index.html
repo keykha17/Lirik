@@ -27,6 +27,14 @@
         }
       }
 
+      // Migrasi satu kali: pengaturan lama ("manual") mengunci tema, kembalikan ke "ikuti HP"
+      try {
+        if (localStorage.getItem("lyric_theme_ver") !== "3") {
+          localStorage.setItem("lyric_theme_mode", "system");
+          localStorage.setItem("lyric_theme_ver", "3");
+        }
+      } catch (e) {}
+
       function getInitialDark() {
         try {
           var mode = localStorage.getItem("lyric_theme_mode") || "system";
@@ -636,14 +644,1313 @@
 
         function toggleThemeMode() {
             const isDark = !document.documentElement.classList.contains("dark-theme");
-            try {
-                localStorage.setItem("lyric_theme_manual", isDark ? "dark" : "light");
-                localStorage.setItem("lyric_theme_mode", "manual");
-            } catch (e) {}
-            const sel = document.getElementById("settingThemeMode");
-            if (sel) sel.value = "manual";
             applyThemeState(isDark);
-            showToast("Mode tema manual. Pilih 'Ikuti Tema HP' di Pengaturan untuk otomatis.");
+            if (getThemeMode() === "manual") {
+                try { localStorage.setItem("lyric_theme_manual", isDark ? "dark" : "light"); } catch (e) {}
+            } else {
+                // Mode ikuti HP: ganti hanya sementara, tidak mengunci tema
+                showToast("Tema diganti sementara. Kembali otomatis saat tema HP berubah.");
+            }
+        }
+
+        function applyThemeModeSetting() {
+            const sel = document.getElementById("settingThemeMode");
+            const mode = sel ? sel.value : getThemeMode();
+            try { localStorage.setItem("lyric_theme_mode", mode); } catch (e) {}
+            resolveAndApplyTheme();
+        }
+
+        function refreshAdBanner() {
+            const slot = document.getElementById('adBannerSlot');
+            const ins = slot ? slot.querySelector('ins.adsbygoogle') : null;
+            if (!slot || !ins) return;
+
+            const slotId = (ins.getAttribute('data-ad-slot') || '').trim();
+            if (!navigator.onLine || !slotId || slotId.includes('ISI_AD_SLOT_ID')) {
+                slot.classList.add('hidden');
+                return;
+            }
+
+            if (ins.getAttribute('data-ad-status') === 'unfilled') {
+                slot.classList.add('hidden');
+                return;
+            }
+
+            slot.classList.remove('hidden');
+
+            try {
+                (window.adsbygoogle = window.adsbygoogle || []).push({});
+            } catch (e) {
+                slot.classList.add('hidden');
+            }
+        }
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAIvp14vsrVMtRi3B24csBWCeJA3rNBE3o",
+            authDomain: "lirik-4db2a.firebaseapp.com",
+            projectId: "lirik-4db2a",
+            storageBucket: "lirik-4db2a.firebasestorage.app",
+            messagingSenderId: "895769495326",
+            appId: "1:895769495326:android:3ca31e6d58e4b27bebeb0f"
+        };
+
+        const CACHE_KEY = 'nazam_offline_lyrics_v1';
+        const CACHE_TIME_KEY = 'nazam_offline_last_sync';
+        const FAVS_KEY = 'lyric_favs';
+        const LAST_READ_KEY = 'nazam_last_read_id';
+
+        let db = null;
+        let isFirebaseReady = false;
+
+        const defaultLyrics = [
+            {
+                id: "1",
+                title: "Saleum",
+                category: "Nazam Aceh",
+                body: "Assalamualaikum warahmatullah\nIbu ngeon ayah bandum saudara\nTamubri saleum nabi kheun sunat\nJaroe tamumat tanda mulia"
+            },
+            {
+                id: "2",
+                title: "Istighfar",
+                category: "Doa & Wirid",
+                body: "نَسْتَغْفِرُ اللّٰهَ لَنَا وَلَكُمْ مِنْ ذَنْبِنَا وَمِنْ ذَنْبِكُمْ\nنَسْتَغْفِرُ اللّٰهَ لَنَا وَلَهَا مِنْ ذَنْبِنَا وَمِنْ ذَنْبِهَا"
+            }
+        ];
+
+        let lyricsData = [];
+        let favorites = [];
+        let activeCategory = 'Semua';
+        let currentReadingLyric = null;
+        let lastScrollTop = 0;
+        let autoScrollTimer = null;
+        let autoScrollSpeed = 1;
+
+        try { favorites = JSON.parse(localStorage.getItem(FAVS_KEY) || '[]'); } catch (e) { favorites = []; }
+
+        function showToast(msg) {
+            const el = document.getElementById('toastMsg');
+            if (!el) return;
+            el.innerText = msg;
+            el.classList.remove('hidden');
+            clearTimeout(el._timer);
+            el._timer = setTimeout(() => el.classList.add('hidden'), 3000);
+        }
+
+        function setSyncStatus(state, text) {
+            const dot = document.getElementById('syncStatusDot');
+            const label = document.getElementById('syncStatusText');
+            if (!dot || !label) return;
+            dot.className = 'w-2 h-2 rounded-full inline-block shrink-0 ' + (
+                state === 'online' ? 'bg-emerald-500' :
+                state === 'syncing' ? 'bg-indigo-500 animate-pulse' : 'bg-amber-500'
+            );
+            label.innerText = text;
+        }
+
+        function loadFromOfflineCache() {
+            try {
+                const cached = localStorage.getItem(CACHE_KEY);
+                if (cached) {
+                    const parsed = JSON.parse(cached);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        lyricsData = parsed;
+                        return true;
+                    }
+                }
+            } catch (e) {}
+            lyricsData = [...defaultLyrics];
+            saveToOfflineCache();
+            return false;
+        }
+
+        function saveToOfflineCache() {
+            try {
+                localStorage.setItem(CACHE_KEY, JSON.stringify(lyricsData));
+                localStorage.setItem(CACHE_TIME_KEY, new Date().toLocaleString('id-ID'));
+                updateOfflineStorageInfo();
+            } catch (e) {}
+        }
+
+        function updateOfflineStorageInfo() {
+            const infoEl = document.getElementById('offlineStorageInfo');
+            if (!infoEl) return;
+            const lastSync = localStorage.getItem(CACHE_TIME_KEY) || 'Belum pernah';
+            infoEl.innerText = `Tersimpan ${lyricsData.length} judul secara offline (Pembaruan terakhir: ${lastSync})`;
+        }
+
+        async function initFirebaseConnection() {
+            if (!window.firebaseModules) return false;
+            try {
+                const { initializeApp, getFirestore } = window.firebaseModules;
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                isFirebaseReady = true;
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        async function syncFromCloud(manual = false) {
+            const syncIcon = document.getElementById('syncIcon');
+            if (syncIcon) syncIcon.classList.add('fa-spin');
+            setSyncStatus('syncing', 'Menyinkronkan data...');
+
+            if (!navigator.onLine) {
+                if (syncIcon) syncIcon.classList.remove('fa-spin');
+                setSyncStatus('offline', `Mode Offline (${lyricsData.length} judul siap dibaca)`);
+                refreshAdBanner();
+                if (manual) showToast('Perangkat offline. Membaca dari penyimpanan lokal.');
+                return;
+            }
+
+            if (!isFirebaseReady) await initFirebaseConnection();
+
+            if (isFirebaseReady && db) {
+                try {
+                    const { collection, getDocs } = window.firebaseModules;
+                    const snap = await getDocs(collection(db, "lyrics"));
+                    const remoteList = [];
+                    snap.forEach((docSnap) => {
+                        const d = docSnap.data();
+                        remoteList.push({
+                            id: docSnap.id,
+                            title: d.title || 'Tanpa Judul',
+                            category: d.category || 'Nazam Aceh',
+                            body: d.body || ''
+                        });
+                    });
+                    if (remoteList.length > 0) {
+                        lyricsData = remoteList;
+                        saveToOfflineCache();
+                    }
+                    setSyncStatus('online', `Tersinkron Online & Offline (${lyricsData.length} judul)`);
+                    if (manual) showToast('Koleksi berhasil diperbarui dan disimpan offline.');
+                } catch (err) {
+                    setSyncStatus('offline', `Mode Offline (${lyricsData.length} judul lokal)`);
+                    if (manual) showToast('Gagal terhubung ke server, memakai cache lokal.');
+                }
+            } else {
+                setSyncStatus('offline', `Mode Offline (${lyricsData.length} judul lokal)`);
+            }
+
+            if (syncIcon) syncIcon.classList.remove('fa-spin');
+            renderAllViews();
+            refreshAdBanner();
+        }
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            updateInstallButtons();
+            loadFromOfflineCache();
+            initSettings();
+            resolveAndApplyTheme();
+            renderAllViews();
+            updateOfflineStorageInfo();
+            refreshAdBanner();
+
+            if (window.firebaseModules) {
+                await syncFromCloud(false);
+            } else {
+                window.addEventListener('firebase-ready', () => syncFromCloud(false), { once: true });
+                setTimeout(() => {
+                    if (!isFirebaseReady) setSyncStatus('offline', `Mode Offline (${lyricsData.length} judul siap dibaca)`);
+                }, 2500);
+            }
+
+            window.addEventListener('online', () => {
+                refreshAdBanner();
+                syncFromCloud(false);
+            });
+            window.addEventListener('offline', () => {
+                refreshAdBanner();
+                setSyncStatus('offline', `Mode Offline (${lyricsData.length} judul siap dibaca)`);
+            });
+        });
+
+        function renderAllViews() {
+            renderCategories();
+            renderExplore();
+            renderLibrary();
+            renderContinueReading();
+            const badge = document.getElementById('favBadgeCount');
+            if (badge) badge.innerText = favorites.length;
+        }
+
+        function renderCategories() {
+            const bar = document.getElementById('categoryFilterBar');
+            if (!bar) return;
+            const cats = ['Semua', ...new Set(lyricsData.map(i => i.category || 'Nazam Aceh'))];
+            bar.innerHTML = cats.map(cat => `
+                <button type="button" onclick="selectCategory('${cat.replace(/'/g, "\\'")}')" class="neu-btn h-9 px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap ${activeCategory === cat ? 'active text-indigo-500' : 'opacity-80'}">
+                    ${cat}
+                </button>
+            `).join('');
+        }
+
+        function selectCategory(cat) {
+            activeCategory = cat;
+            renderCategories();
+            renderExplore();
+        }
+
+        function renderContinueReading() {
+            const lastId = localStorage.getItem(LAST_READ_KEY);
+            const card = document.getElementById('continueReadingCard');
+            if (!card) return;
+            const item = lyricsData.find(i => i.id === lastId);
+            if (item) {
+                document.getElementById('lastReadTitle').innerText = item.title;
+                card.classList.remove('hidden');
+            } else {
+                card.classList.add('hidden');
+            }
+        }
+
+        function openLastRead() {
+            const lastId = localStorage.getItem(LAST_READ_KEY);
+            if (lastId) openReadModal(lastId);
+        }
+
+        function switchTab(tab) {
+            ['explore', 'search', 'library', 'settings'].forEach(t => {
+                const el = document.getElementById(`view-${t}`);
+                if (el) el.classList.add('hidden');
+                const nav = document.getElementById(`nav-${t}`);
+                if (nav) nav.classList.remove('active');
+            });
+            document.getElementById('nav-settings-btn').classList.remove('active');
+
+            document.getElementById(`view-${tab}`).classList.remove('hidden');
+            const targetNav = document.getElementById(`nav-${tab}`);
+            if (targetNav) targetNav.classList.add('active');
+
+            if (tab === 'explore') {
+                renderExplore();
+                refreshAdBanner();
+            }
+            if (tab === 'search') {
+                handleSearch();
+            }
+            if (tab === 'library') renderLibrary();
+        }
+
+        function openSettings() {
+            ['explore', 'search', 'library'].forEach(t => {
+                document.getElementById(`view-${t}`).classList.add('hidden');
+                document.getElementById(`nav-${t}`).classList.remove('active');
+            });
+            document.getElementById('view-settings').classList.remove('hidden');
+            document.getElementById('nav-settings-btn').classList.add('active');
+            updateOfflineStorageInfo();
+        }
+
+        function escapeHTML(str) {
+            return String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        }
+
+        function toggleFavoriteById(event, id) {
+            if (event) event.stopPropagation();
+            if (!id) return;
+            if (favorites.includes(id)) {
+                favorites = favorites.filter(f => f !== id);
+                showToast('Dihapus dari favorit.');
+            } else {
+                favorites.push(id);
+                showToast('Disimpan ke favorit offline.');
+            }
+            try { localStorage.setItem(FAVS_KEY, JSON.stringify(favorites)); } catch (e) {}
+            if (currentReadingLyric && currentReadingLyric.id === id) {
+                updateFavBtnIcon();
+            }
+            renderAllViews();
+            const searchView = document.getElementById('view-search');
+            if (searchView && !searchView.classList.contains('hidden')) {
+                handleSearch();
+            }
+        }
+
+        function buildItemCardHTML(item, previewLines = 1) {
+            const isFav = favorites.includes(item.id);
+            const safeId = escapeHTML(item.id);
+            const lines = String(item.body || '').split('\n').map(l => l.trim()).filter(Boolean).slice(0, previewLines).join(' • ');
+            const hasArabicPreview = isArabicText(lines);
+            return `
+                <div onclick="openReadModal('${safeId}')" class="neu-card p-4 flex items-center justify-between gap-3 cursor-pointer">
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-2">
+                            <h4 class="font-bold text-sm truncate">${escapeHTML(item.title)}</h4>
+                            <span class="text-[10px] px-2 py-0.5 neu-inset rounded-md opacity-70 shrink-0">${escapeHTML(item.category || 'Nazam')}</span>
+                        </div>
+                        <p class="text-xs opacity-65 mt-1 ${previewLines > 1 ? 'line-clamp-2' : 'line-clamp-1'} ${hasArabicPreview ? 'font-amiri text-sm' : ''}">${escapeHTML(lines)}</p>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button type="button" onclick="toggleFavoriteById(event, '${safeId}')" class="neu-btn w-8 h-8 rounded-lg text-xs ${isFav ? 'text-indigo-500 active' : 'opacity-75'}" title="${isFav ? 'Hapus Favorit' : 'Simpan Favorit'}">
+                            <i class="${isFav ? 'fa-solid' : 'fa-regular'} fa-bookmark"></i>
+                        </button>
+                        <span class="w-8 h-8 neu-inset rounded-lg flex items-center justify-center text-xs opacity-70">
+                            <i class="fa-solid fa-chevron-right"></i>
+                        </span>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderExplore() {
+            const listEl = document.getElementById('exploreList');
+            if (!listEl) return;
+            const filtered = activeCategory === 'Semua'
+                ? lyricsData
+                : lyricsData.filter(i => (i.category || 'Nazam Aceh') === activeCategory);
+
+            document.getElementById('lyricCount').innerText = `${filtered.length} Judul`;
+            if (filtered.length === 0) {
+                listEl.innerHTML = `<p class="text-xs opacity-60 text-center py-8">Belum ada nazam pada kategori ini.</p>`;
+                return;
+            }
+            listEl.innerHTML = filtered.map(item => buildItemCardHTML(item, 1)).join('');
+        }
+
+        function handleSearch() {
+            const input = document.getElementById('searchInput');
+            const query = input.value.trim().toLowerCase();
+            document.getElementById('clearSearchBtn').classList.toggle('hidden', !query);
+
+            const filtered = lyricsData.filter(i =>
+                i.title.toLowerCase().includes(query) ||
+                (i.category || '').toLowerCase().includes(query) ||
+                i.body.toLowerCase().includes(query)
+            );
+            const listEl = document.getElementById('searchList');
+            if (filtered.length === 0) {
+                listEl.innerHTML = `<p class="text-xs opacity-60 text-center py-8">Tidak ditemukan hasil untuk "${escapeHTML(query)}".</p>`;
+                return;
+            }
+            listEl.innerHTML = filtered.map(item => buildItemCardHTML(item, 2)).join('');
+        }
+
+        function clearSearch() {
+            document.getElementById('searchInput').value = '';
+            handleSearch();
+        }
+
+        function renderLibrary() {
+            const listEl = document.getElementById('libraryList');
+            if (!listEl) return;
+            const saved = lyricsData.filter(i => favorites.includes(i.id));
+            if (saved.length === 0) {
+                listEl.innerHTML = `<p class="text-xs opacity-60 text-center py-8">Belum ada lirik yang disimpan ke favorit.</p>`;
+                return;
+            }
+            listEl.innerHTML = saved.map(item => buildItemCardHTML(item, 1)).join('');
+        }
+
+        function isArabicText(str) {
+            return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(str);
+        }
+
+        function formatFormattedLyricsHTML(bodyText, generalAlignClass, boxStyle, latinSize, arabicSize) {
+            if (!bodyText) return "";
+            const lines = bodyText.split('\n');
+            return lines.map(line => {
+                if (!line.trim()) return `<div class="h-2 col-span-full"></div>`;
+                const arabic = isArabicText(line);
+                const layoutSpan = (arabic || line.length > 36) ? 'col-span-full' : 'col-span-1';
+
+                let boxClass = '';
+                if (boxStyle === 'out-emboss') {
+                    boxClass = arabic ? `text-right font-amiri ${layoutSpan} neu-out-emboss` : `${generalAlignClass} ${layoutSpan} neu-out-emboss`;
+                } else if (boxStyle === 'in-emboss') {
+                    boxClass = arabic ? `text-right font-amiri ${layoutSpan} neu-in-emboss` : `${generalAlignClass} ${layoutSpan} neu-in-emboss`;
+                } else {
+                    boxClass = arabic ? `text-right font-amiri ${layoutSpan} neu-none` : `${generalAlignClass} ${layoutSpan} neu-none`;
+                }
+
+                const dirAttr = arabic ? 'dir="rtl"' : '';
+                const currentSizeStyle = arabic ? `font-size: ${arabicSize}px;` : `font-size: ${latinSize}px;`;
+                return `<div ${dirAttr} class="lyric-paragraph ${boxClass}" style="${currentSizeStyle}" onclick="toggleHighlight(this)" data-box-type="${boxStyle}">${escapeHTML(line)}</div>`;
+            }).join('');
+        }
+
+        function toggleHighlight(element) {
+            if (localStorage.getItem('lyric_highlight') === 'disabled') return;
+            const boxType = element.getAttribute('data-box-type');
+            if (element.classList.contains('highlighted')) {
+                element.classList.remove('highlighted', 'was-in', 'was-out');
+            } else {
+                element.classList.add('highlighted', boxType === 'out-emboss' ? 'was-out' : 'was-in');
+            }
+        }
+
+        function handleModalScroll(el) {
+            const header = document.getElementById('modalHeader');
+            const currentScrollTop = el.scrollTop;
+            if (currentScrollTop > lastScrollTop && currentScrollTop > 16) {
+                header.classList.add('header-hidden');
+            } else if (currentScrollTop < lastScrollTop - 6 || currentScrollTop <= 5) {
+                header.classList.remove('header-hidden');
+            }
+            lastScrollTop = Math.max(0, currentScrollTop);
+        }
+
+        function toggleInReaderSettings() {
+            document.getElementById('inReaderSettingsPanel').classList.toggle('hidden');
+        }
+
+        function openReadModal(id) {
+            const lyric = lyricsData.find(i => i.id === id);
+            if (!lyric) return;
+            currentReadingLyric = lyric;
+            try { localStorage.setItem(LAST_READ_KEY, lyric.id); } catch (e) {}
+            renderContinueReading();
+
+            document.getElementById('readCategoryBadge').innerText = lyric.category || 'Nazam Aceh';
+            document.getElementById('readTitle').innerText = lyric.title;
+            document.getElementById('modalHeader').classList.remove('header-hidden');
+            document.getElementById('inReaderSettingsPanel').classList.add('hidden');
+            lastScrollTop = 0;
+
+            document.getElementById('inReaderSize').value = localStorage.getItem('lyric_size') || '16';
+            document.getElementById('inReaderArabicSize').value = localStorage.getItem('lyric_arabic_size') || '22';
+            document.getElementById('inReaderFont').value = localStorage.getItem('lyric_font') || 'font-sans-custom';
+            document.getElementById('inReaderSpacing').value = localStorage.getItem('lyric_spacing') || 'space-y-3';
+            document.getElementById('inReaderBoxStyle').value = localStorage.getItem('lyric_box_style') || 'in-emboss';
+            document.getElementById('inReaderAlign').value = localStorage.getItem('lyric_align') || 'text-left';
+
+            applyInReaderSettings();
+            updateFavBtnIcon();
+            document.getElementById('readContent').scrollTop = 0;
+            document.getElementById('readModal').classList.remove('hidden');
+        }
+
+        function applyInReaderSettings() {
+            const font = document.getElementById('inReaderFont').value;
+            const size = document.getElementById('inReaderSize').value;
+            const arabicSize = document.getElementById('inReaderArabicSize').value;
+            const spacing = document.getElementById('inReaderSpacing').value;
+            const boxStyle = document.getElementById('inReaderBoxStyle').value;
+            const align = document.getElementById('inReaderAlign').value;
+
+            document.getElementById('inReaderFontSizeVal').innerText = size;
+            document.getElementById('inReaderArabicSizeVal').innerText = arabicSize;
+
+            const readContent = document.getElementById('readContent');
+            readContent.className = `flex-1 overflow-y-auto neu-inset p-3 md:p-6 grid grid-cols-1 md:grid-cols-2 gap-2 content-start ${spacing} ${font}`;
+
+            if (currentReadingLyric) {
+                readContent.innerHTML = formatFormattedLyricsHTML(currentReadingLyric.body, align, boxStyle, size, arabicSize);
+            }
+
+            try {
+                localStorage.setItem('lyric_font', font);
+                localStorage.setItem('lyric_size', size);
+                localStorage.setItem('lyric_arabic_size', arabicSize);
+                localStorage.setItem('lyric_spacing', spacing);
+                localStorage.setItem('lyric_box_style', boxStyle);
+                localStorage.setItem('lyric_align', align);
+            } catch (e) {}
+            initSettings();
+        }
+
+        function closeReadModal() {
+            stopAutoScroll();
+            document.getElementById('readModal').classList.add('hidden');
+            document.getElementById('inReaderSettingsPanel').classList.add('hidden');
+        }
+
+        function toggleAutoScroll() {
+            if (autoScrollTimer) {
+                stopAutoScroll();
+            } else {
+                const container = document.getElementById('readContent');
+                document.getElementById('autoScrollBar').classList.remove('hidden');
+                document.getElementById('autoScrollBtn').classList.add('active', 'text-indigo-500');
+                autoScrollTimer = setInterval(() => {
+                    container.scrollTop += autoScrollSpeed * 0.6;
+                }, 30);
+            }
+        }
+
+        function stopAutoScroll() {
+            clearInterval(autoScrollTimer);
+            autoScrollTimer = null;
+            document.getElementById('autoScrollBar').classList.add('hidden');
+            document.getElementById('autoScrollBtn').classList.remove('active', 'text-indigo-500');
+        }
+
+        function changeScrollSpeed(delta) {
+            autoScrollSpeed = Math.min(8, Math.max(1, autoScrollSpeed + delta));
+            document.getElementById('scrollSpeedLabel').innerText = `${autoScrollSpeed}x`;
+        }
+
+        async function copyCurrentLyric() {
+            if (!currentReadingLyric) return;
+            const fullText = `${currentReadingLyric.title}\n\n${currentReadingLyric.body}`;
+
+            try {
+                if (navigator.clipboard && window.isSecureContext) {
+                    await navigator.clipboard.writeText(fullText);
+                    showToast('Teks nazam berhasil disalin.');
+                    return;
+                }
+            } catch (e) {}
+
+            try {
+                const tempArea = document.createElement('textarea');
+                tempArea.value = fullText;
+                tempArea.setAttribute('readonly', '');
+                tempArea.style.position = 'fixed';
+                tempArea.style.top = '-9999px';
+                tempArea.style.left = '-9999px';
+                document.body.appendChild(tempArea);
+                tempArea.focus();
+                tempArea.select();
+                tempArea.setSelectionRange(0, tempArea.value.length);
+                const ok = document.execCommand('copy');
+                document.body.removeChild(tempArea);
+                showToast(ok ? 'Teks nazam berhasil disalin.' : 'Browser menolak akses salin teks.');
+            } catch (err) {
+                showToast('Gagal menyalin teks pada perangkat ini.');
+            }
+        }
+
+        function toggleFavoriteCurrent() {
+            if (!currentReadingLyric) return;
+            toggleFavoriteById(null, currentReadingLyric.id);
+        }
+
+        function updateFavBtnIcon() {
+            const btn = document.getElementById('readFavBtn');
+            if (currentReadingLyric && favorites.includes(currentReadingLyric.id)) {
+                btn.innerHTML = `<i class="fa-solid fa-bookmark text-indigo-500"></i>`;
+            } else {
+                btn.innerHTML = `<i class="fa-regular fa-bookmark"></i>`;
+            }
+        }
+
+        function exportOfflineBackup() {
+            const blob = new Blob([JSON.stringify(lyricsData, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `nazam-aceh-offline-${new Date().toISOString().slice(0,10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('File cadangan offline JSON diunduh.');
+        }
+
+        function initSettings() {
+            const savedFont = localStorage.getItem('lyric_font') || 'font-sans-custom';
+            const savedSize = localStorage.getItem('lyric_size') || '16';
+            const savedArabicSize = localStorage.getItem('lyric_arabic_size') || '22';
+            const savedSpacing = localStorage.getItem('lyric_spacing') || 'space-y-3';
+            const savedLayoutWidth = localStorage.getItem('lyric_layout_width') || 'max-w-4xl';
+            const savedBoxStyle = localStorage.getItem('lyric_box_style') || 'in-emboss';
+            const savedHighlight = localStorage.getItem('lyric_highlight') || 'enabled';
+            const savedAlign = localStorage.getItem('lyric_align') || 'text-left';
+            const savedThemeMode = localStorage.getItem('lyric_theme_mode') || 'system';
+
+            document.getElementById('settingFont').value = savedFont;
+            document.getElementById('settingSize').value = savedSize;
+            document.getElementById('settingArabicSize').value = savedArabicSize;
+            document.getElementById('settingSpacing').value = savedSpacing;
+            document.getElementById('settingLayoutWidth').value = savedLayoutWidth;
+            document.getElementById('settingBoxStyle').value = savedBoxStyle;
+            document.getElementById('settingHighlight').value = savedHighlight;
+            document.getElementById('settingAlign').value = savedAlign;
+            document.getElementById('settingThemeMode').value = savedThemeMode;
+
+            document.getElementById('fontSizeVal').innerText = savedSize;
+            document.getElementById('arabicSizeVal').innerText = savedArabicSize;
+            applyLayoutWidth(savedLayoutWidth);
+        }
+
+        function applyLayoutWidth(widthClass) {
+            const mainApp = document.getElementById('mainApp');
+            mainApp.classList.remove('max-w-4xl', 'max-w-full');
+            mainApp.classList.add(widthClass);
+        }
+
+        function applySettings() {
+            const font = document.getElementById('settingFont').value;
+            const size = document.getElementById('settingSize').value;
+            const arabicSize = document.getElementById('settingArabicSize').value;
+            const spacing = document.getElementById('settingSpacing').value;
+            const layoutWidth = document.getElementById('settingLayoutWidth').value;
+            const boxStyle = document.getElementById('settingBoxStyle').value;
+            const highlight = document.getElementById('settingHighlight').value;
+            const align = document.getElementById('settingAlign').value;
+
+            document.getElementById('fontSizeVal').innerText = size;
+            document.getElementById('arabicSizeVal').innerText = arabicSize;
+            applyLayoutWidth(layoutWidth);
+
+            try {
+                localStorage.setItem('lyric_font', font);
+                localStorage.setItem('lyric_size', size);
+                localStorage.setItem('lyric_arabic_size', arabicSize);
+                localStorage.setItem('lyric_spacing', spacing);
+                localStorage.setItem('lyric_layout_width', layoutWidth);
+                localStorage.setItem('lyric_box_style', boxStyle);
+                localStorage.setItem('lyric_highlight', highlight);
+                localStorage.setItem('lyric_align', align);
+            } catch (e) {}
+        }
+    </script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <meta id="metaThemeColor" name="theme-color" content="#e4e7eb">
+    <meta name="application-name" content="Nazam Aceh">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Nazam Aceh">
+    <meta name="google-adsense-account" content="ca-pub-8329493059026104">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <link rel="manifest" href="manifest.json">
+    <script>
+    (function () {
+      var LIGHT_BG = "#e4e7eb";
+      var DARK_BG  = "#181c24";
+
+      function systemIsDark() {
+        try {
+          return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        } catch (e) {
+          return false;
+        }
+      }
+
+      // Migrasi satu kali: pengaturan lama ("manual") mengunci tema, kembalikan ke "ikuti HP"
+      try {
+        if (localStorage.getItem("lyric_theme_ver") !== "3") {
+          localStorage.setItem("lyric_theme_mode", "system");
+          localStorage.setItem("lyric_theme_ver", "3");
+        }
+      } catch (e) {}
+
+      function getInitialDark() {
+        try {
+          var mode = localStorage.getItem("lyric_theme_mode") || "system";
+          if (mode === "system") return systemIsDark();
+          if (mode === "auto") {
+            var h = new Date().getHours();
+            return (h < 6 || h >= 18);
+          }
+          return localStorage.getItem("lyric_theme_manual") === "dark";
+        } catch (e) {
+          return systemIsDark();
+        }
+      }
+
+      var initDark = getInitialDark();
+      var initBg = initDark ? DARK_BG : LIGHT_BG;
+
+      document.documentElement.setAttribute("data-theme", initDark ? "dark" : "light");
+      document.documentElement.classList.toggle("dark-theme", initDark);
+      document.documentElement.style.colorScheme = initDark ? "dark" : "light";
+      document.documentElement.style.backgroundColor = initBg;
+
+      var metaEl = document.getElementById("metaThemeColor");
+      if (metaEl) metaEl.setAttribute("content", initBg);
+
+      // Service worker asli (file sw.js) agar PWA bisa dipasang dan jalan offline
+      if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+        window.addEventListener("load", function () {
+          navigator.serviceWorker.register("sw.js").catch(function () {});
+        });
+      }
+    })();
+    </script>
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8329493059026104" crossorigin="anonymous"></script>
+    <title>Nazam & Lirik Aceh - Portal Pembaca</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Amiri:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        window.firebaseModules = { initializeApp, getFirestore, collection, getDocs };
+        window.dispatchEvent(new Event('firebase-ready'));
+    </script>
+    <style>
+        :root,
+        :root:not([data-theme="dark"]) {
+            color-scheme: light;
+            --bg-main: #e4e7eb;
+            --text-main: #2d3748;
+            --shadow-light: -4px -4px 8px rgba(255, 255, 255, 0.9);
+            --shadow-dark: 4px 4px 8px rgba(163, 177, 198, 0.7);
+            --inset-light: inset 3px 3px 6px rgba(163, 177, 198, 0.5), inset -3px -3px 6px rgba(255, 255, 255, 0.8);
+            --accent: #4f46e5;
+        }
+
+        :root[data-theme="dark"],
+        .dark-theme {
+            color-scheme: dark;
+            --bg-main: #181c24;
+            --text-main: #e2e8f0;
+            --shadow-light: -3px -3px 8px rgba(255, 255, 255, 0.04);
+            --shadow-dark: 4px 4px 10px rgba(0, 0, 0, 0.8);
+            --inset-light: inset 3px 3px 6px rgba(0, 0, 0, 0.6), inset -3px -3px 6px rgba(255, 255, 255, 0.05);
+            --accent: #6366f1;
+        }
+
+        html, body {
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            transition: background-color 0.25s ease, color 0.25s ease;
+        }
+
+        .app-top-bar {
+            background-color: var(--bg-main);
+            padding-top: calc(env(safe-area-inset-top, 0px) + 0.35rem);
+            transition: background-color 0.25s ease;
+        }
+
+        .app-bottom-nav {
+            background-color: var(--bg-main);
+            padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.35rem);
+            transition: background-color 0.25s ease;
+        }
+
+        .neu-card {
+            background: var(--bg-main);
+            box-shadow: var(--shadow-dark), var(--shadow-light);
+            border-radius: 1rem;
+        }
+
+        .neu-btn {
+            background: var(--bg-main);
+            box-shadow: var(--shadow-dark), var(--shadow-light);
+            transition: transform 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            cursor: pointer;
+        }
+        .neu-btn:active, .neu-btn.active {
+            box-shadow: var(--inset-light);
+            transform: translateY(1px);
+        }
+
+        .btn-icon {
+            width: 2.5rem;
+            height: 2.5rem;
+            border-radius: 0.85rem;
+            font-size: 0.875rem;
+            flex-shrink: 0;
+        }
+
+        .btn-action {
+            height: 2.5rem;
+            padding: 0 1rem;
+            border-radius: 0.85rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .neu-input {
+            background: var(--bg-main);
+            box-shadow: var(--inset-light);
+            border: none;
+            outline: none;
+        }
+
+        .neu-inset {
+            background: var(--bg-main);
+            box-shadow: var(--inset-light);
+            border-radius: 1rem;
+        }
+
+        .neu-out-emboss {
+            background: var(--bg-main);
+            box-shadow: var(--shadow-dark), var(--shadow-light);
+            border-radius: 0.65rem;
+            padding: 0.5rem 0.75rem;
+            margin-bottom: 0.25rem;
+        }
+
+        .neu-in-emboss {
+            background: var(--bg-main);
+            box-shadow: var(--inset-light);
+            border-radius: 0.65rem;
+            padding: 0.5rem 0.75rem;
+            margin-bottom: 0.25rem;
+        }
+
+        .neu-none {
+            background: transparent;
+            box-shadow: none;
+            padding: 0.25rem 0.35rem;
+            margin-bottom: 0.2rem;
+        }
+
+        .font-lora { font-family: 'Lora', serif; }
+        .font-amiri { font-family: 'Amiri', serif; }
+        .font-sans-custom { font-family: 'Plus Jakarta Sans', sans-serif; }
+
+        .lyric-paragraph {
+            cursor: pointer;
+            width: 100%;
+            display: block;
+            line-height: 1.75;
+        }
+        .lyric-paragraph.highlighted.was-in {
+            box-shadow: var(--shadow-dark), var(--shadow-light) !important;
+            font-weight: 600;
+            border-left: 3px solid var(--accent);
+        }
+        .lyric-paragraph.highlighted.was-out {
+            box-shadow: var(--inset-light) !important;
+            font-weight: 600;
+            border-left: 3px solid var(--accent);
+        }
+
+        .header-hidden {
+            display: none;
+        }
+
+        ins.adsbygoogle[data-ad-status="unfilled"],
+        #adBannerSlot.ad-unfilled {
+            display: none !important;
+        }
+
+        @keyframes slideUp {
+            from { transform: translateY(16px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .animate-slide-up {
+            animation: slideUp 0.2s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="min-h-screen pb-24 select-none">
+
+    <!-- MAIN CONTAINER -->
+    <div id="mainApp" class="max-w-4xl mx-auto p-4 md:p-6 space-y-5">
+        
+        <header class="app-top-bar sticky top-0 z-30 flex items-center justify-between pb-2">
+            <div class="min-w-0 pr-3">
+                <h1 class="text-xl md:text-2xl font-bold tracking-tight truncate">Nazam & Lirik Aceh</h1>
+                <div class="flex items-center gap-2 mt-0.5">
+                    <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-500 inline-block shrink-0"></span>
+                    <p class="text-xs opacity-70 truncate" id="syncStatusText">Memuat data offline...</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2.5 shrink-0">
+                <button type="button" onclick="installWebApp()" class="btn-install neu-btn btn-icon text-indigo-500" title="Pasang PWA">
+                    <i class="fa-solid fa-download"></i>
+                </button>
+                <button type="button" onclick="syncFromCloud(true)" class="neu-btn btn-icon" title="Perbarui Data dari Server">
+                    <i id="syncIcon" class="fa-solid fa-rotate"></i>
+                </button>
+                <button type="button" onclick="toggleThemeMode()" class="neu-btn btn-icon" title="Ganti Tema">
+                    <i id="themeIcon" class="fa-solid fa-moon"></i>
+                </button>
+                <button type="button" onclick="openSettings()" id="nav-settings-btn" class="neu-btn btn-icon" title="Pengaturan Tampilan">
+                    <i class="fa-solid fa-gear"></i>
+                </button>
+            </div>
+        </header>
+
+        <nav class="app-bottom-nav grid grid-cols-3 gap-2.5 p-1.5 neu-inset rounded-2xl">
+            <button type="button" onclick="switchTab('explore')" id="nav-explore" class="neu-btn h-12 rounded-xl font-semibold text-xs active flex-col !gap-1">
+                <i class="fa-solid fa-compass text-sm"></i>
+                <span>Jelajah</span>
+            </button>
+            <button type="button" onclick="switchTab('search')" id="nav-search" class="neu-btn h-12 rounded-xl font-semibold text-xs flex-col !gap-1">
+                <i class="fa-solid fa-magnifying-glass text-sm"></i>
+                <span>Cari</span>
+            </button>
+            <button type="button" onclick="switchTab('library')" id="nav-library" class="neu-btn h-12 rounded-xl font-semibold text-xs flex-col !gap-1">
+                <i class="fa-solid fa-bookmark text-sm"></i>
+                <span>Favorit (<span id="favBadgeCount">0</span>)</span>
+            </button>
+        </nav>
+
+        <!-- VIEW: EXPLORE -->
+        <section id="view-explore" class="space-y-4">
+            <div id="installAppCard" onclick="installWebApp()" class="btn-install neu-card p-4 flex items-center justify-between gap-3 border-l-4 border-indigo-500 cursor-pointer">
+                <div class="min-w-0">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-500">Progressive Web App</span>
+                    <h3 class="font-bold text-sm mt-0.5 truncate">Pasang PWA ke Layar Utama</h3>
+                    <p class="text-[11px] opacity-60">Jendela aplikasi penuh tanpa bilah browser & siap offline</p>
+                </div>
+                <span class="neu-btn btn-action text-indigo-500 font-bold shrink-0 pointer-events-none">
+                    <i class="fa-solid fa-mobile-screen-button"></i>
+                    <span>Pasang</span>
+                </span>
+            </div>
+
+            <div id="continueReadingCard" class="neu-card p-4 hidden flex items-center justify-between gap-3 cursor-pointer border-l-4 border-indigo-500" onclick="openLastRead()">
+                <div class="min-w-0">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-500">Terakhir Dibaca</span>
+                    <h3 id="lastReadTitle" class="font-bold text-sm mt-0.5 truncate"></h3>
+                    <p class="text-[11px] opacity-60">Ketuk untuk melanjutkan bacaan offline</p>
+                </div>
+                <span class="neu-btn btn-icon pointer-events-none">
+                    <i class="fa-solid fa-book-open-reader"></i>
+                </span>
+            </div>
+
+            <!-- POSISI IKLAN ADSENSE -->
+            <div id="adBannerSlot" class="neu-card p-4 overflow-hidden hidden">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-[10px] font-bold uppercase tracking-wider opacity-60">Sponsor & Iklan</span>
+                    <span class="text-[10px] opacity-50">AdSense</span>
+                </div>
+                <div id="adsenseUnitWrapper" class="neu-inset p-2 min-h-[76px] flex items-center justify-center">
+                    <ins class="adsbygoogle w-full"
+                         style="display:block"
+                         data-ad-client="ca-pub-8329493059026104"
+                         data-ad-slot="ISI_AD_SLOT_ID_ANDA"
+                         data-ad-format="auto"
+                         data-full-width-responsive="true"></ins>
+                </div>
+            </div>
+
+            <div id="categoryFilterBar" class="flex items-center gap-2 overflow-x-auto py-1"></div>
+
+            <div class="flex items-center justify-between">
+                <h3 class="font-bold text-sm uppercase tracking-wider opacity-80">Daftar Nazam & Lirik</h3>
+                <span id="lyricCount" class="text-xs opacity-60">0 Judul</span>
+            </div>
+
+            <div id="exploreList" class="space-y-3"></div>
+        </section>
+
+        <!-- VIEW: SEARCH -->
+        <section id="view-search" class="space-y-4 hidden">
+            <div class="neu-inset px-3 h-12 flex items-center gap-2.5">
+                <i class="fa-solid fa-magnifying-glass text-sm opacity-60"></i>
+                <input type="text" id="searchInput" oninput="handleSearch()" placeholder="Cari judul, kategori, atau potongan bait..." class="w-full bg-transparent text-sm outline-none">
+                <button type="button" onclick="clearSearch()" id="clearSearchBtn" class="hidden neu-btn w-8 h-8 rounded-lg text-xs opacity-80">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div id="searchList" class="space-y-3"></div>
+        </section>
+
+        <!-- VIEW: LIBRARY (SAVED) -->
+        <section id="view-library" class="space-y-4 hidden">
+            <div class="flex items-center justify-between">
+                <h3 class="font-bold text-sm uppercase tracking-wider opacity-80">Lirik Tersimpan (Favorit)</h3>
+                <span class="text-xs opacity-60">Tersimpan Offline</span>
+            </div>
+            <div id="libraryList" class="space-y-3">
+                <p class="text-xs opacity-60 text-center py-8">Belum ada lirik yang disimpan ke favorit.</p>
+            </div>
+        </section>
+
+        <!-- VIEW: SETTINGS -->
+        <section id="view-settings" class="space-y-4 hidden">
+            <div class="flex items-center justify-between">
+                <h3 class="font-bold text-sm uppercase tracking-wider opacity-80">Pengaturan Tampilan & Data</h3>
+                <button type="button" onclick="switchTab('explore')" class="neu-btn btn-action">
+                    <i class="fa-solid fa-arrow-left"></i>
+                    <span>Kembali</span>
+                </button>
+            </div>
+            <div class="neu-card p-5 space-y-4">
+                <div>
+                    <label class="text-xs font-semibold opacity-80 block mb-2">Jenis Huruf Latin (Font Family)</label>
+                    <select id="settingFont" onchange="applySettings()" class="w-full h-11 px-3 neu-input rounded-xl text-sm">
+                        <option value="font-sans-custom">Plus Jakarta Sans (Modern)</option>
+                        <option value="font-lora">Lora (Klasik Serif)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-xs font-semibold opacity-80 block mb-2">Ukuran Huruf Latin (<span id="fontSizeVal">16</span>px)</label>
+                    <input type="range" id="settingSize" min="12" max="28" value="16" oninput="applySettings()" class="w-full accent-indigo-500">
+                </div>
+                <div>
+                    <label class="text-xs font-semibold opacity-80 block mb-2">Ukuran Huruf Arab (<span id="arabicSizeVal">22</span>px)</label>
+                    <input type="range" id="settingArabicSize" min="14" max="38" value="22" oninput="applySettings()" class="w-full accent-indigo-500">
+                </div>
+                <div>
+                    <label class="text-xs font-semibold opacity-80 block mb-2">Kerapatan Baris Spasi</label>
+                    <select id="settingSpacing" onchange="applySettings()" class="w-full h-11 px-3 neu-input rounded-xl text-sm">
+                        <option value="space-y-0">Sangat Rapat</option>
+                        <option value="space-y-1">Rapat</option>
+                        <option value="space-y-3" selected>Sedang (Standar)</option>
+                        <option value="space-y-6">Renggang</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-xs font-semibold opacity-80 block mb-2">Lebar Layar Utama</label>
+                    <select id="settingLayoutWidth" onchange="applySettings()" class="w-full h-11 px-3 neu-input rounded-xl text-sm">
+                        <option value="max-w-4xl">Standar (Ada Margin Kiri-Kanan)</option>
+                        <option value="max-w-full">Lebar Penuh Layar</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-xs font-semibold opacity-80 block mb-2">Gaya Kotak Paragraf / Bait</label>
+                    <select id="settingBoxStyle" onchange="applySettings()" class="w-full h-11 px-3 neu-input rounded-xl text-sm">
+                        <option value="out-emboss">Emboss ke Luar (Timbul 3D)</option>
+                        <option value="in-emboss" selected>Emboss ke Dalam (Cekung)</option>
+                        <option value="none">Tanpa Emboss (Polos Bersih)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-xs font-semibold opacity-80 block mb-2">Tandai Bait Saat Diketuk</label>
+                    <select id="settingHighlight" onchange="applySettings()" class="w-full h-11 px-3 neu-input rounded-xl text-sm">
+                        <option value="enabled">Aktif</option>
+                        <option value="disabled">Nonaktif</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-xs font-semibold opacity-80 block mb-2">Perataan Teks Latin</label>
+                    <select id="settingAlign" onchange="applySettings()" class="w-full h-11 px-3 neu-input rounded-xl text-sm">
+                        <option value="text-left">Rata Kiri</option>
+                        <option value="text-center">Rata Tengah</option>
+                        <option value="text-justify">Rata Kanan-Kiri</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-xs font-semibold opacity-80 block mb-2">Mode Tema</label>
+                    <select id="settingThemeMode" onchange="applyThemeModeSetting()" class="w-full h-11 px-3 neu-input rounded-xl text-sm">
+                        <option value="system">Ikuti Tema HP (Otomatis)</option>
+                        <option value="manual">Manual (Tombol Atas)</option>
+                        <option value="auto">Otomatis Mengikuti Jam (18:00 - 06:00 Gelap)</option>
+                    </select>
+                </div>
+
+                <hr class="opacity-15">
+                <div class="space-y-2.5">
+                    <span class="text-xs font-bold uppercase tracking-wider opacity-70 block">Penyimpanan Offline</span>
+                    <p class="text-[11px] opacity-70" id="offlineStorageInfo">Memeriksa penyimpanan lokal...</p>
+                    <div class="grid grid-cols-2 gap-3 pt-1">
+                        <button type="button" onclick="exportOfflineBackup()" class="neu-btn btn-action w-full">
+                            <i class="fa-solid fa-download"></i>
+                            <span>Ekspor JSON</span>
+                        </button>
+                        <button type="button" onclick="syncFromCloud(true)" class="neu-btn btn-action w-full">
+                            <i class="fa-solid fa-cloud-arrow-down"></i>
+                            <span>Perbarui Data</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </div>
+
+    <!-- READING MODAL -->
+    <div id="readModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md hidden flex flex-col p-2 md:p-4">
+        <div id="readModalCard" class="neu-card w-full h-full flex flex-col p-3 md:p-5 space-y-3 mx-auto overflow-hidden relative">
+            
+            <div id="modalHeader" class="flex items-center justify-between gap-2 border-b pb-3 border-black/10 dark:border-white/10 shrink-0 bg-inherit">
+                <div class="min-w-0 pr-1">
+                    <span id="readCategoryBadge" class="text-[10px] font-bold uppercase tracking-wider opacity-60 block">Nazam</span>
+                    <h2 id="readTitle" class="text-base md:text-xl font-bold truncate"></h2>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" onclick="toggleAutoScroll()" id="autoScrollBtn" class="neu-btn btn-icon" title="Gulir Otomatis">
+                        <i class="fa-solid fa-angles-down"></i>
+                    </button>
+                    <button type="button" onclick="copyCurrentLyric()" class="neu-btn btn-icon" title="Salin Teks">
+                        <i class="fa-regular fa-copy"></i>
+                    </button>
+                    <button type="button" onclick="toggleInReaderSettings()" class="neu-btn btn-icon" title="Pengaturan Teks">
+                        <i class="fa-solid fa-sliders"></i>
+                    </button>
+                    <button type="button" onclick="toggleFavoriteCurrent()" id="readFavBtn" class="neu-btn btn-icon" title="Simpan Favorit">
+                        <i class="fa-regular fa-bookmark"></i>
+                    </button>
+                    <button type="button" onclick="closeReadModal()" class="neu-btn btn-icon" title="Tutup">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div id="autoScrollBar" class="hidden flex items-center justify-between gap-2 px-3 py-2 neu-inset rounded-xl text-xs shrink-0">
+                <span class="font-semibold truncate"><i class="fa-solid fa-person-walking mr-1.5 text-indigo-500"></i>Gulir Otomatis</span>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" onclick="changeScrollSpeed(-1)" class="neu-btn w-8 h-8 rounded-lg font-bold">-</button>
+                    <span id="scrollSpeedLabel" class="font-mono w-8 text-center font-bold">1x</span>
+                    <button type="button" onclick="changeScrollSpeed(1)" class="neu-btn w-8 h-8 rounded-lg font-bold">+</button>
+                    <button type="button" onclick="toggleAutoScroll()" class="neu-btn h-8 px-3 rounded-lg text-red-500 font-bold">Stop</button>
+                </div>
+            </div>
+
+            <div id="inReaderSettingsPanel" class="hidden absolute inset-x-0 bottom-0 z-30 neu-card p-5 space-y-4 text-xs shadow-2xl border-t border-black/10 dark:border-white/10 rounded-t-3xl rounded-b-none max-h-[85vh] overflow-y-auto animate-slide-up">
+                <div class="flex items-center justify-between font-bold border-b pb-3 border-black/10 dark:border-white/10">
+                    <span class="text-sm"><i class="fa-solid fa-sliders mr-2 opacity-70"></i>Pengaturan Teks Baca</span>
+                    <button type="button" onclick="toggleInReaderSettings()" class="neu-btn btn-icon"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                
+                <div class="space-y-4 pb-2">
+                    <div>
+                        <label class="opacity-80 block mb-1.5 font-semibold">Ukuran Huruf Latin (<span id="inReaderFontSizeVal">16</span>px)</label>
+                        <input type="range" id="inReaderSize" min="12" max="32" value="16" oninput="applyInReaderSettings()" class="w-full accent-indigo-500">
+                    </div>
+                    <div>
+                        <label class="opacity-80 block mb-1.5 font-semibold">Ukuran Huruf Arab (<span id="inReaderArabicSizeVal">22</span>px)</label>
+                        <input type="range" id="inReaderArabicSize" min="14" max="40" value="22" oninput="applyInReaderSettings()" class="w-full accent-indigo-500">
+                    </div>
+                    <div>
+                        <label class="opacity-80 block mb-1.5 font-semibold">Jenis Huruf Latin</label>
+                        <select id="inReaderFont" onchange="applyInReaderSettings()" class="w-full h-11 px-3 neu-input rounded-xl text-xs font-medium">
+                            <option value="font-sans-custom">Plus Jakarta Sans</option>
+                            <option value="font-lora">Lora (Serif)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="opacity-80 block mb-1.5 font-semibold">Kerapatan Baris Spasi</label>
+                        <select id="inReaderSpacing" onchange="applyInReaderSettings()" class="w-full h-11 px-3 neu-input rounded-xl text-xs font-medium">
+                            <option value="space-y-0">Sangat Rapat</option>
+                            <option value="space-y-1">Rapat</option>
+                            <option value="space-y-3" selected>Sedang (Standar)</option>
+                            <option value="space-y-6">Renggang</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="opacity-80 block mb-1.5 font-semibold">Gaya Kotak Paragraf</label>
+                        <select id="inReaderBoxStyle" onchange="applyInReaderSettings()" class="w-full h-11 px-3 neu-input rounded-xl text-xs font-medium">
+                            <option value="out-emboss">Emboss Timbul 3D</option>
+                            <option value="in-emboss" selected>Emboss Cekung</option>
+                            <option value="none">Tanpa Emboss (Polos)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="opacity-80 block mb-1.5 font-semibold">Perataan Teks Latin</label>
+                        <select id="inReaderAlign" onchange="applyInReaderSettings()" class="w-full h-11 px-3 neu-input rounded-xl text-xs font-medium">
+                            <option value="text-left">Rata Kiri</option>
+                            <option value="text-center">Rata Tengah</option>
+                            <option value="text-justify">Rata Kanan-Kiri</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div id="readContent" onscroll="handleModalScroll(this)" class="flex-1 overflow-y-auto neu-inset p-3 md:p-6 grid grid-cols-1 md:grid-cols-2 gap-2 content-start"></div>
+        </div>
+    </div>
+
+    <div id="toastMsg" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 neu-card text-xs font-semibold hidden shadow-xl"></div>
+
+    <script>
+        let deferredInstallPrompt = null;
+        const isStandalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
+        const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+        function updateInstallButtons() {
+            const show = !isStandalone();
+            document.querySelectorAll(".btn-install").forEach(b => {
+                b.style.display = show ? "" : "none";
+            });
+        }
+
+        window.addEventListener("beforeinstallprompt", (e) => {
+            e.preventDefault();
+            deferredInstallPrompt = e;
+            updateInstallButtons();
+        });
+
+        window.addEventListener("appinstalled", () => {
+            deferredInstallPrompt = null;
+            showToast("PWA berhasil dipasang!");
+            updateInstallButtons();
+        });
+
+        async function installWebApp() {
+            if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt();
+                await deferredInstallPrompt.userChoice;
+                deferredInstallPrompt = null;
+                updateInstallButtons();
+                return;
+            }
+            showToast(isIOS ? "Ketuk ikon Bagikan, lalu 'Tambah ke Layar Utama'" : "Buka menu titik tiga browser, lalu pilih 'Instal aplikasi'");
+        }
+
+        /* ===== TEMA: IKUTI TEMA HP ===== */
+        const systemDarkQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+        function systemIsDark() {
+            return !!(systemDarkQuery && systemDarkQuery.matches);
+        }
+
+        function getThemeMode() {
+            try { return localStorage.getItem("lyric_theme_mode") || "system"; } catch (e) { return "system"; }
+        }
+
+        function applyThemeState(isDark) {
+            const bgColor = isDark ? "#181c24" : "#e4e7eb";
+            const mode = isDark ? "dark" : "light";
+
+            document.documentElement.setAttribute("data-theme", mode);
+            document.documentElement.classList.toggle("dark-theme", isDark);
+            document.documentElement.style.colorScheme = mode;
+            document.documentElement.style.backgroundColor = bgColor;
+
+            if (document.body) {
+                document.body.classList.toggle("dark-theme", isDark);
+                document.body.style.backgroundColor = bgColor;
+            }
+
+            const icon = document.getElementById("themeIcon");
+            if (icon) icon.className = isDark ? "fa-solid fa-sun" : "fa-solid fa-moon";
+
+            // Warna bilah status / navbar browser & HP
+            document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.remove());
+            const mt = document.createElement("meta");
+            mt.id = "metaThemeColor";
+            mt.name = "theme-color";
+            mt.content = bgColor;
+            document.head.appendChild(mt);
+
+            if (typeof window.__applyNazamManifest === "function") {
+                window.__applyNazamManifest(isDark);
+            }
+        }
+
+        function resolveAndApplyTheme() {
+            const mode = getThemeMode();
+            if (mode === "system") {
+                applyThemeState(systemIsDark());
+            } else if (mode === "auto") {
+                const hour = new Date().getHours();
+                applyThemeState(hour < 6 || hour >= 18);
+            } else {
+                let manualTheme = "light";
+                try { manualTheme = localStorage.getItem("lyric_theme_manual") || "light"; } catch (e) {}
+                applyThemeState(manualTheme === "dark");
+            }
+        }
+
+        function onSystemThemeChange() {
+            if (getThemeMode() === "system") resolveAndApplyTheme();
+        }
+
+        if (systemDarkQuery) {
+            if (systemDarkQuery.addEventListener) systemDarkQuery.addEventListener("change", onSystemThemeChange);
+            else if (systemDarkQuery.addListener) systemDarkQuery.addListener(onSystemThemeChange);
+        }
+        document.addEventListener("visibilitychange", () => {
+            if (!document.hidden) resolveAndApplyTheme();
+        });
+        window.addEventListener("pageshow", resolveAndApplyTheme);
+
+        function toggleThemeMode() {
+            const isDark = !document.documentElement.classList.contains("dark-theme");
+            applyThemeState(isDark);
+            if (getThemeMode() === "manual") {
+                try { localStorage.setItem("lyric_theme_manual", isDark ? "dark" : "light"); } catch (e) {}
+            } else {
+                // Mode ikuti HP: ganti hanya sementara, tidak mengunci tema
+                showToast("Tema diganti sementara. Kembali otomatis saat tema HP berubah.");
+            }
         }
 
         function applyThemeModeSetting() {
