@@ -972,6 +972,53 @@
             return String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
         }
 
+        function toggleFavoriteById(event, id) {
+            if (event) event.stopPropagation();
+            if (!id) return;
+            if (favorites.includes(id)) {
+                favorites = favorites.filter(f => f !== id);
+                showToast('Dihapus dari favorit.');
+            } else {
+                favorites.push(id);
+                showToast('Disimpan ke favorit offline.');
+            }
+            try { localStorage.setItem(FAVS_KEY, JSON.stringify(favorites)); } catch (e) {}
+            if (currentReadingLyric && currentReadingLyric.id === id) {
+                updateFavBtnIcon();
+            }
+            renderAllViews();
+            const searchView = document.getElementById('view-search');
+            if (searchView && !searchView.classList.contains('hidden')) {
+                handleSearch();
+            }
+        }
+
+        function buildItemCardHTML(item, previewLines = 1) {
+            const isFav = favorites.includes(item.id);
+            const safeId = escapeHTML(item.id);
+            const lines = String(item.body || '').split('\n').map(l => l.trim()).filter(Boolean).slice(0, previewLines).join(' • ');
+            const hasArabicPreview = isArabicText(lines);
+            return `
+                <div onclick="openReadModal('${safeId}')" class="neu-card p-4 flex items-center justify-between gap-3 cursor-pointer">
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-2">
+                            <h4 class="font-bold text-sm truncate">${escapeHTML(item.title)}</h4>
+                            <span class="text-[10px] px-2 py-0.5 neu-inset rounded-md opacity-70 shrink-0">${escapeHTML(item.category || 'Nazam')}</span>
+                        </div>
+                        <p class="text-xs opacity-65 mt-1 ${previewLines > 1 ? 'line-clamp-2' : 'line-clamp-1'} ${hasArabicPreview ? 'font-amiri text-sm' : ''}">${escapeHTML(lines)}</p>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button type="button" onclick="toggleFavoriteById(event, '${safeId}')" class="neu-btn w-8 h-8 rounded-lg text-xs ${isFav ? 'text-indigo-500 active' : 'opacity-75'}" title="${isFav ? 'Hapus Favorit' : 'Simpan Favorit'}">
+                            <i class="${isFav ? 'fa-solid' : 'fa-regular'} fa-bookmark"></i>
+                        </button>
+                        <span class="w-8 h-8 neu-inset rounded-lg flex items-center justify-center text-xs opacity-70">
+                            <i class="fa-solid fa-chevron-right"></i>
+                        </span>
+                    </div>
+                </div>
+            `;
+        }
+
         function renderExplore() {
             const listEl = document.getElementById('exploreList');
             if (!listEl) return;
@@ -984,23 +1031,7 @@
                 listEl.innerHTML = `<p class="text-xs opacity-60 text-center py-8">Belum ada nazam pada kategori ini.</p>`;
                 return;
             }
-            listEl.innerHTML = filtered.map(item => `
-                <div onclick="openReadModal('${item.id}')" class="neu-card p-4 flex items-center justify-between gap-3 cursor-pointer">
-                    <div class="min-w-0">
-                        <div class="flex items-center gap-2">
-                            <h4 class="font-bold text-sm truncate">${escapeHTML(item.title)}</h4>
-                            <span class="text-[10px] px-2 py-0.5 neu-inset rounded-md opacity-70 shrink-0">${escapeHTML(item.category || 'Nazam')}</span>
-                        </div>
-                        <p class="text-xs opacity-60 mt-1 line-clamp-1">${escapeHTML(item.body)}</p>
-                    </div>
-                    <div class="flex items-center gap-2.5 shrink-0">
-                        ${favorites.includes(item.id) ? '<i class="fa-solid fa-bookmark text-indigo-500 text-xs"></i>' : ''}
-                        <span class="w-8 h-8 neu-inset rounded-lg flex items-center justify-center text-xs opacity-70">
-                            <i class="fa-solid fa-chevron-right"></i>
-                        </span>
-                    </div>
-                </div>
-            `).join('');
+            listEl.innerHTML = filtered.map(item => buildItemCardHTML(item, 1)).join('');
         }
 
         function handleSearch() {
@@ -1018,17 +1049,7 @@
                 listEl.innerHTML = `<p class="text-xs opacity-60 text-center py-8">Tidak ditemukan hasil untuk "${escapeHTML(query)}".</p>`;
                 return;
             }
-            listEl.innerHTML = filtered.map(item => `
-                <div onclick="openReadModal('${item.id}')" class="neu-card p-4 flex items-center justify-between gap-3 cursor-pointer">
-                    <div class="min-w-0">
-                        <h4 class="font-bold text-sm truncate">${escapeHTML(item.title)}</h4>
-                        <p class="text-xs opacity-60 mt-1 line-clamp-2">${escapeHTML(item.body)}</p>
-                    </div>
-                    <span class="w-8 h-8 neu-inset rounded-lg flex items-center justify-center text-xs opacity-70 shrink-0">
-                        <i class="fa-solid fa-chevron-right"></i>
-                    </span>
-                </div>
-            `).join('');
+            listEl.innerHTML = filtered.map(item => buildItemCardHTML(item, 2)).join('');
         }
 
         function clearSearch() {
@@ -1044,17 +1065,7 @@
                 listEl.innerHTML = `<p class="text-xs opacity-60 text-center py-8">Belum ada lirik yang disimpan ke favorit.</p>`;
                 return;
             }
-            listEl.innerHTML = saved.map(item => `
-                <div onclick="openReadModal('${item.id}')" class="neu-card p-4 flex items-center justify-between gap-3 cursor-pointer">
-                    <div class="min-w-0">
-                        <h4 class="font-bold text-sm truncate">${escapeHTML(item.title)}</h4>
-                        <p class="text-xs opacity-60 mt-1 line-clamp-1">${escapeHTML(item.body)}</p>
-                    </div>
-                    <span class="w-8 h-8 neu-inset rounded-lg flex items-center justify-center text-xs text-indigo-500 shrink-0">
-                        <i class="fa-solid fa-bookmark"></i>
-                    </span>
-                </div>
-            `).join('');
+            listEl.innerHTML = saved.map(item => buildItemCardHTML(item, 1)).join('');
         }
 
         function isArabicText(str) {
@@ -1071,15 +1082,16 @@
 
                 let boxClass = '';
                 if (boxStyle === 'out-emboss') {
-                    boxClass = arabic ? `text-right dir-rtl font-amiri ${layoutSpan} neu-out-emboss` : `${generalAlignClass} ${layoutSpan} neu-out-emboss`;
+                    boxClass = arabic ? `text-right font-amiri ${layoutSpan} neu-out-emboss` : `${generalAlignClass} ${layoutSpan} neu-out-emboss`;
                 } else if (boxStyle === 'in-emboss') {
-                    boxClass = arabic ? `text-right dir-rtl font-amiri ${layoutSpan} neu-in-emboss` : `${generalAlignClass} ${layoutSpan} neu-in-emboss`;
+                    boxClass = arabic ? `text-right font-amiri ${layoutSpan} neu-in-emboss` : `${generalAlignClass} ${layoutSpan} neu-in-emboss`;
                 } else {
-                    boxClass = arabic ? `text-right dir-rtl font-amiri ${layoutSpan} neu-none` : `${generalAlignClass} ${layoutSpan} neu-none`;
+                    boxClass = arabic ? `text-right font-amiri ${layoutSpan} neu-none` : `${generalAlignClass} ${layoutSpan} neu-none`;
                 }
 
+                const dirAttr = arabic ? 'dir="rtl"' : '';
                 const currentSizeStyle = arabic ? `font-size: ${arabicSize}px;` : `font-size: ${latinSize}px;`;
-                return `<div class="lyric-paragraph ${boxClass}" style="${currentSizeStyle}" onclick="toggleHighlight(this)" data-box-type="${boxStyle}">${escapeHTML(line)}</div>`;
+                return `<div ${dirAttr} class="lyric-paragraph ${boxClass}" style="${currentSizeStyle}" onclick="toggleHighlight(this)" data-box-type="${boxStyle}">${escapeHTML(line)}</div>`;
             }).join('');
         }
 
@@ -1227,17 +1239,7 @@
 
         function toggleFavoriteCurrent() {
             if (!currentReadingLyric) return;
-            const id = currentReadingLyric.id;
-            if (favorites.includes(id)) {
-                favorites = favorites.filter(f => f !== id);
-                showToast('Dihapus dari favorit.');
-            } else {
-                favorites.push(id);
-                showToast('Disimpan ke favorit offline.');
-            }
-            try { localStorage.setItem(FAVS_KEY, JSON.stringify(favorites)); } catch (e) {}
-            updateFavBtnIcon();
-            renderAllViews();
+            toggleFavoriteById(null, currentReadingLyric.id);
         }
 
         function updateFavBtnIcon() {
