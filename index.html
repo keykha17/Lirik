@@ -11,9 +11,9 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Nazam Aceh">
     <meta name="google-adsense-account" content="ca-pub-8329493059026104">
-    <link rel="manifest" href="./manifest.json">
-    <link rel="apple-touch-icon" href="./icon-192.png">
     <link id="appFavicon" rel="icon" type="image/svg+xml" href="">
+    <link id="appAppleIcon" rel="apple-touch-icon" href="">
+    <link id="pwaManifestLink" rel="manifest" href="">
     <script>
     (function () {
       var LIGHT_BG = "#e4e7eb";
@@ -44,12 +44,89 @@
       if (metaEl) metaEl.setAttribute("content", initBg);
 
       try {
-        var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="bgG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#232836"/><stop offset="100%" stop-color="#181c24"/></linearGradient><linearGradient id="accG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#818cf8"/><stop offset="100%" stop-color="#4f46e5"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#bgG)"/><circle cx="256" cy="228" r="112" fill="url(#accG)"/><text x="256" y="242" text-anchor="middle" dominant-baseline="middle" fill="#ffffff" font-family="Amiri,serif" font-size="140" font-weight="700">ن</text><text x="256" y="424" text-anchor="middle" fill="#e2e8f0" font-family="Inter,system-ui,sans-serif" font-size="36" font-weight="800" letter-spacing="3">NAZAM ACEH</text></svg>';
+        var base = location.href.split("#")[0].split("?")[0];
+        var scopeUrl = base.replace(/[^\/]*$/, "");
+        var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="bgG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#232836"/><stop offset="100%" stop-color="#181c24"/></linearGradient><linearGradient id="accG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#818cf8"/><stop offset="100%" stop-color="#4f46e5"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#bgG)"/><circle cx="256" cy="228" r="112" fill="url(#accG)"/><text x="256" y="242" text-anchor="middle" dominant-baseline="middle" fill="#ffffff" font-family="serif" font-size="140" font-weight="700">ن</text><text x="256" y="424" text-anchor="middle" fill="#e2e8f0" font-family="sans-serif" font-size="36" font-weight="800" letter-spacing="3">NAZAM ACEH</text></svg>';
         var svgUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+
+        function buildManifestBlobUrl(isDark, png192, png512) {
+          var bg = isDark ? DARK_BG : LIGHT_BG;
+          var icons = (png192 && png512) ? [
+            { src: png192, sizes: "192x192", type: "image/png", purpose: "any" },
+            { src: png512, sizes: "512x512", type: "image/png", purpose: "any" },
+            { src: png512, sizes: "512x512", type: "image/png", purpose: "maskable" }
+          ] : [
+            { src: svgUrl, sizes: "512x512", type: "image/svg+xml", purpose: "any" }
+          ];
+          var m = {
+            name: "Nazam & Lirik Aceh",
+            short_name: "Nazam Aceh",
+            lang: "id",
+            start_url: base,
+            scope: scopeUrl,
+            id: base,
+            display: "standalone",
+            orientation: "portrait",
+            background_color: bg,
+            theme_color: bg,
+            icons: icons
+          };
+          var blob = new Blob([JSON.stringify(m)], { type: "application/manifest+json" });
+          return URL.createObjectURL(blob);
+        }
+
+        var currentManifestUrl = null;
+        window.__applyNazamManifest = function (isDark) {
+          var linkEl = document.getElementById("pwaManifestLink");
+          if (!linkEl) return;
+          var nextUrl = buildManifestBlobUrl(isDark, window.__nazamPng192, window.__nazamPng512);
+          var prevUrl = currentManifestUrl;
+          currentManifestUrl = nextUrl;
+          linkEl.href = nextUrl;
+          if (prevUrl) setTimeout(function () { URL.revokeObjectURL(prevUrl); }, 1000);
+        };
+
+        window.__applyNazamManifest(initDark);
+
+        var img = new Image();
+        img.onload = function () {
+          try {
+            function toPng(size) {
+              var c = document.createElement("canvas");
+              c.width = c.height = size;
+              c.getContext("2d").drawImage(img, 0, 0, size, size);
+              return c.toDataURL("image/png");
+            }
+            window.__nazamPng192 = toPng(192);
+            window.__nazamPng512 = toPng(512);
+            var ap = document.getElementById("appAppleIcon");
+            if (ap) ap.href = window.__nazamPng512;
+            var isDarkNow = document.documentElement.classList.contains("dark-theme");
+            window.__applyNazamManifest(isDarkNow);
+          } catch (e) {}
+        };
+        img.src = svgUrl;
+
         document.addEventListener("DOMContentLoaded", function () {
           var fav = document.getElementById("appFavicon");
           if (fav) fav.href = svgUrl;
         });
+
+        if ("serviceWorker" in navigator && location.protocol === "https:" && typeof Blob !== "undefined") {
+          window.addEventListener("load", function () {
+            var swCode = [
+              "const CACHE = 'nazam-single-v1';",
+              "self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./']))); self.skipWaiting(); });",
+              "self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });",
+              "self.addEventListener('fetch', e => { if (e.request.method !== 'GET') return; const u = new URL(e.request.url); if (u.origin !== location.origin) return; e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(res => { if (res && res.status === 200 && res.type === 'basic') { const clone = res.clone(); caches.open(CACHE).then(c => c.put(e.request, clone)); } return res; }).catch(() => caches.match('./'))); });"
+            ].join("\n");
+            var swBlob = new Blob([swCode], { type: "application/javascript" });
+            var swUrl = URL.createObjectURL(swBlob);
+            navigator.serviceWorker.register(swUrl).then(function () {
+              setTimeout(function () { URL.revokeObjectURL(swUrl); }, 2000);
+            }).catch(function () {});
+          });
+        }
       } catch (e) {}
     })();
     </script>
@@ -558,12 +635,6 @@
             showToast(isIOS ? "Ketuk ikon Bagikan, lalu 'Tambah ke Layar Utama'" : "Buka menu titik tiga browser, lalu pilih 'Instal aplikasi'");
         }
 
-        if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
-            window.addEventListener("load", () => {
-                navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(() => {});
-            });
-        }
-
         function applyThemeState(isDark) {
             const bgColor = isDark ? "#181c24" : "#e4e7eb";
             const mode = isDark ? "dark" : "light";
@@ -587,6 +658,10 @@
             mt.name = "theme-color";
             mt.content = bgColor;
             document.head.appendChild(mt);
+
+            if (typeof window.__applyNazamManifest === "function") {
+                window.__applyNazamManifest(isDark);
+            }
         }
 
         function toggleThemeMode() {
