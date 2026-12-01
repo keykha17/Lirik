@@ -82,10 +82,8 @@
       } catch (e) {}
     })();
     </script>
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8329493030326104" crossorigin="anonymous"></script>
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8329493059026104" crossorigin="anonymous"></script>
     <title>Nazam & Lirik Aceh - Portal Pembaca</title>
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8329493059026104"
-     crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Amiri:wght@400;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -244,6 +242,11 @@
             position: absolute;
         }
 
+        ins.adsbygoogle[data-ad-status="unfilled"],
+        #adBannerSlot.ad-unfilled {
+            display: none !important;
+        }
+
         @keyframes slideUp {
             from { transform: translateY(100%); opacity: 0; }
             to { transform: translateY(0); opacity: 1; }
@@ -339,7 +342,7 @@
                 </span>
             </div>
 
-            <!-- POSISI IKLAN (SESUAI AREA YANG DILINGKARI) -->
+            <!-- POSISI IKLAN ADSENSE -->
             <div id="adBannerSlot" class="neu-card p-4 overflow-hidden hidden">
                 <div class="flex items-center justify-between mb-2">
                     <span class="text-[10px] font-bold uppercase tracking-wider opacity-60">Sponsor & Iklan</span>
@@ -348,8 +351,8 @@
                 <div id="adsenseUnitWrapper" class="neu-inset p-2 min-h-[76px] flex items-center justify-center">
                     <ins class="adsbygoogle w-full"
                          style="display:block"
-                         data-ad-client="ca-pub-8329493030326104"
-                         data-ad-slot="5357075336"
+                         data-ad-client="ca-pub-8329493059026104"
+                         data-ad-slot="ISI_AD_SLOT_ID_ANDA"
                          data-ad-format="auto"
                          data-full-width-responsive="true"></ins>
                 </div>
@@ -635,22 +638,36 @@
             const ins = slot ? slot.querySelector('ins.adsbygoogle') : null;
             if (!slot || !ins) return;
 
-            if (!navigator.onLine) {
+            const slotId = (ins.getAttribute('data-ad-slot') || '').trim();
+            if (!navigator.onLine || !slotId || slotId.includes('ISI_AD_SLOT_ID')) {
+                slot.classList.add('hidden');
+                return;
+            }
+
+            if (ins.getAttribute('data-ad-status') === 'unfilled') {
                 slot.classList.add('hidden');
                 return;
             }
 
             slot.classList.remove('hidden');
-            const slotId = ins.getAttribute('data-ad-slot') || '';
 
-            if (!slotId || slotId.includes('ISI_AD_SLOT_ID')) {
-                ins.innerHTML = '<div class="py-3 text-center text-xs opacity-60">Slot Iklan AdSense Siap — Ganti ISI_AD_SLOT_ID_ANDA dengan Ad Slot ID Anda</div>';
-                return;
+            if (!ins._adsObserved && typeof MutationObserver !== 'undefined') {
+                ins._adsObserved = true;
+                const obs = new MutationObserver(() => {
+                    if (ins.getAttribute('data-ad-status') === 'unfilled') {
+                        slot.classList.add('hidden');
+                    } else if (navigator.onLine && ins.getAttribute('data-ad-status') === 'filled') {
+                        slot.classList.remove('hidden');
+                    }
+                });
+                obs.observe(ins, { attributes: true, attributeFilter: ['data-ad-status'] });
             }
 
             try {
                 (window.adsbygoogle = window.adsbygoogle || []).push({});
-            } catch (e) {}
+            } catch (e) {
+                slot.classList.add('hidden');
+            }
         }
 
         const firebaseConfig = {
