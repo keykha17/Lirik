@@ -4,10 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="theme-color" content="#4f46e5">
+    <meta name="application-name" content="Nazam Aceh">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Nazam Aceh">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%234f46e5'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-weight='bold' font-size='260' fill='white'%3Eن%3C/text%3E%3C/svg%3E">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%234f46e5'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-weight='bold' font-size='260' fill='white'%3Eن%3C/text%3E%3C/svg%3E">
+    <link rel="manifest" href='data:application/manifest+json;charset=utf-8,%7B%22name%22%3A%22Nazam%20%26%20Lirik%20Aceh%22%2C%22short_name%22%3A%22Nazam%20Aceh%22%2C%22description%22%3A%22Portal%20Pembaca%20Nazam%20%26%20Lirik%20Aceh%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%23e4e7eb%22%2C%22theme_color%22%3A%22%234f46e5%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22data%3Aimage%2Fsvg%2Bxml%2C%253Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20512%20512%27%253E%253Crect%20width%3D%27512%27%20height%3D%27512%27%20rx%3D%27112%27%20fill%3D%27%25234f46e5%27%2F%253E%253Ctext%20x%3D%2750%2525%27%20y%3D%2754%2525%27%20dominant-baseline%3D%27middle%27%20text-anchor%3D%27middle%27%20font-family%3D%27sans-serif%27%20font-weight%3D%27bold%27%20font-size%3D%27260%27%20fill%3D%27white%27%253E%25D9%2586%253C%2Ftext%253E%253C%2Fsvg%3E%22%2C%22sizes%22%3A%22192x192%20512x512%22%2C%22type%3A%22image%2Fsvg%2Bxml%22%2C%22purpose%3A%22any%20maskable%22%7D%5D%7D'>
     <title>Nazam & Lirik Aceh - Portal Pembaca</title>
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Amiri:wght@400;700&display=swap" rel="stylesheet">
@@ -186,7 +190,6 @@
     <!-- MAIN CONTAINER -->
     <div id="mainApp" class="max-w-4xl mx-auto p-4 md:p-6 space-y-5 transition-all duration-300">
         
-        <!-- HEADER -->
         <header class="flex items-center justify-between pt-1">
             <div class="min-w-0 pr-3">
                 <h1 class="text-xl md:text-2xl font-bold tracking-tight truncate">Nazam & Lirik Aceh</h1>
@@ -196,7 +199,7 @@
                 </div>
             </div>
             <div class="flex items-center gap-2.5 shrink-0">
-                <button id="installPwaBtn" onclick="installPWA()" class="neu-btn btn-icon text-indigo-500 hidden" title="Instal Aplikasi PWA">
+                <button onclick="installWebApp()" class="neu-btn btn-icon text-indigo-500" title="Instal Aplikasi Web">
                     <i class="fa-solid fa-download"></i>
                 </button>
                 <button onclick="syncFromCloud(true)" class="neu-btn btn-icon" title="Perbarui Data dari Server">
@@ -211,7 +214,6 @@
             </div>
         </header>
 
-        <!-- NAVIGATION TABS -->
         <nav class="grid grid-cols-3 gap-2.5 p-1.5 neu-inset rounded-2xl">
             <button onclick="switchTab('explore')" id="nav-explore" class="neu-btn h-12 rounded-xl font-semibold text-xs active flex-col !gap-1">
                 <i class="fa-solid fa-compass text-sm"></i>
@@ -229,13 +231,13 @@
 
         <!-- VIEW: EXPLORE -->
         <section id="view-explore" class="space-y-4">
-            <div id="installPwaBanner" class="neu-card p-4 hidden flex items-center justify-between gap-3 border-l-4 border-indigo-500">
+            <div id="installAppCard" class="neu-card p-4 flex items-center justify-between gap-3 border-l-4 border-indigo-500">
                 <div class="min-w-0">
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-500">Aplikasi Offline (PWA)</span>
-                    <h3 class="font-bold text-sm mt-0.5 truncate">Pasang di Layar Utama</h3>
-                    <p class="text-[11px] opacity-60">Buka lebih cepat & baca tanpa internet seperti aplikasi asli</p>
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-500">Aplikasi Web</span>
+                    <h3 class="font-bold text-sm mt-0.5 truncate">Instal ke Layar Utama</h3>
+                    <p class="text-[11px] opacity-60">Akses cepat & baca tersimpan di perangkat</p>
                 </div>
-                <button onclick="installPWA()" class="neu-btn btn-action text-indigo-500 font-bold shrink-0">
+                <button onclick="installWebApp()" class="neu-btn btn-action text-indigo-500 font-bold shrink-0">
                     <i class="fa-solid fa-mobile-screen-button"></i>
                     <span>Instal</span>
                 </button>
@@ -295,7 +297,7 @@
         <!-- VIEW: SETTINGS -->
         <section id="view-settings" class="space-y-4 hidden">
             <div class="flex items-center justify-between">
-                <h3 class="font-bold text-sm uppercase tracking-wider opacity-80">Pengaturan Tampilan & Offline</h3>
+                <h3 class="font-bold text-sm uppercase tracking-wider opacity-80">Pengaturan Tampilan & Data</h3>
                 <button onclick="switchTab('explore')" class="neu-btn btn-action">
                     <i class="fa-solid fa-arrow-left"></i>
                     <span>Kembali</span>
@@ -366,8 +368,8 @@
 
                 <hr class="opacity-15">
                 <div class="space-y-2.5">
-                    <span class="text-xs font-bold uppercase tracking-wider opacity-70 block">Penyimpanan Offline & PWA</span>
-                    <p class="text-[11px] opacity-70" id="offlineStorageInfo">Memeriksa cache offline...</p>
+                    <span class="text-xs font-bold uppercase tracking-wider opacity-70 block">Penyimpanan Offline</span>
+                    <p class="text-[11px] opacity-70" id="offlineStorageInfo">Memeriksa penyimpanan lokal...</p>
                     <div class="grid grid-cols-2 gap-3 pt-1">
                         <button onclick="exportOfflineBackup()" class="neu-btn btn-action w-full">
                             <i class="fa-solid fa-download"></i>
@@ -375,7 +377,7 @@
                         </button>
                         <button onclick="syncFromCloud(true)" class="neu-btn btn-action w-full">
                             <i class="fa-solid fa-cloud-arrow-down"></i>
-                            <span>Perbarui Cache</span>
+                            <span>Perbarui Data</span>
                         </button>
                     </div>
                 </div>
@@ -479,73 +481,34 @@
     <div id="toastMsg" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 neu-card text-xs font-semibold hidden shadow-xl"></div>
 
     <script>
-        // PWA MANDIRI SATU FILE (MANIFEST + SERVICE WORKER BLOB)
         let deferredInstallPrompt = null;
-        (function setupSingleFilePWA() {
-            const iconSvg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%234f46e5'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-weight='bold' font-size='260' fill='white'%3Eن%3C/text%3E%3C/svg%3E";
-            const manifestObj = {
-                name: "Nazam & Lirik Aceh",
-                short_name: "Nazam Aceh",
-                description: "Portal Pembaca Nazam & Lirik Aceh Offline",
-                start_url: location.href,
-                display: "standalone",
-                background_color: "#e4e7eb",
-                theme_color: "#4f46e5",
-                icons: [{ src: iconSvg, sizes: "192x192 512x512", type: "image/svg+xml", purpose: "any maskable" }]
-            };
-            const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: "application/manifest+json" });
-            const link = document.createElement("link");
-            link.rel = "manifest";
-            link.href = URL.createObjectURL(manifestBlob);
-            document.head.appendChild(link);
-
-            if ("serviceWorker" in navigator) {
-                const swCode = `
-                    const CACHE_NAME = 'nazam-user-single-v1';
-                    self.addEventListener('install', e => { self.skipWaiting(); });
-                    self.addEventListener('activate', e => { e.waitUntil(self.clients.claim()); });
-                    self.addEventListener('fetch', e => {
-                        if (e.request.method !== 'GET' || e.request.url.includes('firestore.googleapis.com')) return;
-                        e.respondWith(
-                            caches.match(e.request).then(cached => cached || fetch(e.request).then(res => {
-                                if (res && (res.status === 200 || res.type === 'opaque')) {
-                                    const copy = res.clone();
-                                    caches.open(CACHE_NAME).then(c => c.put(e.request, copy));
-                                }
-                                return res;
-                            }).catch(() => cached))
-                        );
-                    });
-                `;
-                const swBlob = new Blob([swCode], { type: "application/javascript" });
-                window.addEventListener("load", () => {
-                    navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
-                });
-            }
-        })();
-
         window.addEventListener('beforeinstallprompt', (e) => {
             e.preventDefault();
             deferredInstallPrompt = e;
-            document.getElementById('installPwaBtn')?.classList.remove('hidden');
-            document.getElementById('installPwaBanner')?.classList.remove('hidden');
         });
 
         window.addEventListener('appinstalled', () => {
             deferredInstallPrompt = null;
-            document.getElementById('installPwaBtn')?.classList.add('hidden');
-            document.getElementById('installPwaBanner')?.classList.add('hidden');
-            showToast('Aplikasi Nazam Aceh berhasil diinstal!');
+            document.getElementById('installAppCard')?.classList.add('hidden');
+            showToast('Aplikasi web berhasil dipasang ke layar utama!');
         });
 
-        async function installPWA() {
-            if (!deferredInstallPrompt) return;
-            deferredInstallPrompt.prompt();
-            const { outcome } = await deferredInstallPrompt.userChoice;
-            if (outcome === 'accepted') {
-                deferredInstallPrompt = null;
-                document.getElementById('installPwaBtn')?.classList.add('hidden');
-                document.getElementById('installPwaBanner')?.classList.add('hidden');
+        if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
+            document.addEventListener('DOMContentLoaded', () => {
+                document.getElementById('installAppCard')?.classList.add('hidden');
+            });
+        }
+
+        async function installWebApp() {
+            if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt();
+                const { outcome } = await deferredInstallPrompt.userChoice;
+                if (outcome === 'accepted') {
+                    deferredInstallPrompt = null;
+                    document.getElementById('installAppCard')?.classList.add('hidden');
+                }
+            } else {
+                showToast('Buka menu browser (⋮) lalu pilih "Instal aplikasi" atau "Tambahkan ke Layar Utama".');
             }
         }
 
@@ -596,7 +559,7 @@
             el.innerText = msg;
             el.classList.remove('hidden');
             clearTimeout(el._timer);
-            el._timer = setTimeout(() => el.classList.add('hidden'), 2600);
+            el._timer = setTimeout(() => el.classList.add('hidden'), 2800);
         }
 
         function setSyncStatus(state, text) {
