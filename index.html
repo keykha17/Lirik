@@ -81,8 +81,7 @@
       } catch (e) {}
     })();
     </script>
-    <!-- Ganti ca-pub-XXXXXXXXXXXXXXXX dengan Publisher ID Google AdSense Anda -->
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX" crossorigin="anonymous"></script>
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8329493030326104" crossorigin="anonymous"></script>
     <title>Nazam & Lirik Aceh - Portal Pembaca</title>
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Amiri:wght@400;700&display=swap" rel="stylesheet">
@@ -346,8 +345,8 @@
                 <div id="adsenseUnitWrapper" class="neu-inset p-2 min-h-[76px] flex items-center justify-center">
                     <ins class="adsbygoogle w-full"
                          style="display:block"
-                         data-ad-client="ca-pub-XXXXXXXXXXXXXXXX"
-                         data-ad-slot="YYYYYYYYYY"
+                         data-ad-client="ca-pub-8329493030326104"
+                         data-ad-slot="ISI_AD_SLOT_ID_ANDA"
                          data-ad-format="auto"
                          data-full-width-responsive="true"></ins>
                 </div>
@@ -639,11 +638,10 @@
             }
 
             slot.classList.remove('hidden');
-            const pubId = ins.getAttribute('data-ad-client') || '';
             const slotId = ins.getAttribute('data-ad-slot') || '';
 
-            if (pubId.includes('XXXX') || slotId.includes('YYYY')) {
-                ins.innerHTML = '<div class="py-3 text-center text-xs opacity-60">Slot Iklan AdSense Siap — Masukkan ID Publisher & Ad Slot Anda</div>';
+            if (!slotId || slotId.includes('ISI_AD_SLOT_ID')) {
+                ins.innerHTML = '<div class="py-3 text-center text-xs opacity-60">Slot Iklan AdSense Siap — Ganti ISI_AD_SLOT_ID_ANDA dengan Ad Slot ID Anda</div>';
                 return;
             }
 
