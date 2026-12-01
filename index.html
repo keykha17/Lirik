@@ -8,8 +8,6 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Nazam Aceh">
-    <link rel="manifest" href="./manifest.json">
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%234f46e5'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-weight='bold' font-size='260' fill='white'%3Eن%3C/text%3E%3C/svg%3E">
     <title>Nazam & Lirik Aceh - Portal Pembaca</title>
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,600;1,400&family=Amiri:wght@400;700&display=swap" rel="stylesheet">
@@ -231,7 +229,6 @@
 
         <!-- VIEW: EXPLORE -->
         <section id="view-explore" class="space-y-4">
-            <!-- BANNER INSTAL PWA -->
             <div id="installPwaBanner" class="neu-card p-4 hidden flex items-center justify-between gap-3 border-l-4 border-indigo-500">
                 <div class="min-w-0">
                     <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-500">Aplikasi Offline (PWA)</span>
@@ -244,7 +241,6 @@
                 </button>
             </div>
 
-            <!-- LANJUTKAN MEMBACA -->
             <div id="continueReadingCard" class="neu-card p-4 hidden flex items-center justify-between gap-3 cursor-pointer border-l-4 border-indigo-500" onclick="openLastRead()">
                 <div class="min-w-0">
                     <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-500">Terakhir Dibaca</span>
@@ -263,7 +259,6 @@
                 <p class="text-xs opacity-80 mt-1 leading-relaxed">Seluruh teks nazam, selawat, dan hikayat tersimpan otomatis di perangkat Anda sehingga dapat dibaca kapan saja tanpa internet.</p>
             </div>
 
-            <!-- FILTER KATEGORI -->
             <div id="categoryFilterBar" class="flex items-center gap-2 overflow-x-auto py-1"></div>
 
             <div class="flex items-center justify-between">
@@ -393,7 +388,6 @@
     <div id="readModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md hidden flex flex-col p-2 md:p-4">
         <div id="readModalCard" class="neu-card w-full h-full flex flex-col p-3 md:p-5 space-y-3 mx-auto overflow-hidden relative">
             
-            <!-- HEADER MODAL -->
             <div id="modalHeader" class="modal-header-container flex items-center justify-between gap-2 border-b pb-3 border-black/10 dark:border-white/10 shrink-0 bg-inherit">
                 <div class="min-w-0 pr-1">
                     <span id="readCategoryBadge" class="text-[10px] font-bold uppercase tracking-wider opacity-60 block">Nazam</span>
@@ -418,7 +412,6 @@
                 </div>
             </div>
 
-            <!-- BAR KONTROL AUTO-SCROLL -->
             <div id="autoScrollBar" class="hidden flex items-center justify-between gap-2 px-3 py-2 neu-inset rounded-xl text-xs shrink-0">
                 <span class="font-semibold truncate"><i class="fa-solid fa-person-walking mr-1.5 text-indigo-500"></i>Gulir Otomatis</span>
                 <div class="flex items-center gap-2 shrink-0">
@@ -429,7 +422,6 @@
                 </div>
             </div>
 
-            <!-- PANEL PENGATURAN TEKS DI DALAM PEMBACA -->
             <div id="inReaderSettingsPanel" class="hidden absolute inset-x-0 bottom-0 z-30 neu-card p-5 space-y-4 text-xs shadow-2xl border-t border-black/10 dark:border-white/10 rounded-t-3xl rounded-b-none max-h-[85vh] overflow-y-auto animate-slide-up">
                 <div class="flex items-center justify-between font-bold border-b pb-3 border-black/10 dark:border-white/10">
                     <span class="text-sm"><i class="fa-solid fa-sliders mr-2 opacity-70"></i>Pengaturan Teks Baca</span>
@@ -480,22 +472,57 @@
                 </div>
             </div>
 
-            <!-- KONTEN LIRIK -->
             <div id="readContent" onscroll="handleModalScroll(this)" class="flex-1 overflow-y-auto neu-inset p-3 md:p-6 grid grid-cols-1 md:grid-cols-2 gap-2 content-start"></div>
         </div>
     </div>
 
-    <!-- TOAST NOTIFIKASI -->
     <div id="toastMsg" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 neu-card text-xs font-semibold hidden shadow-xl"></div>
 
     <script>
-        // REGISTRASI SERVICE WORKER PWA
+        // PWA MANDIRI SATU FILE (MANIFEST + SERVICE WORKER BLOB)
         let deferredInstallPrompt = null;
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('./sw.js').catch(() => {});
-            });
-        }
+        (function setupSingleFilePWA() {
+            const iconSvg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%234f46e5'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-weight='bold' font-size='260' fill='white'%3Eن%3C/text%3E%3C/svg%3E";
+            const manifestObj = {
+                name: "Nazam & Lirik Aceh",
+                short_name: "Nazam Aceh",
+                description: "Portal Pembaca Nazam & Lirik Aceh Offline",
+                start_url: location.href,
+                display: "standalone",
+                background_color: "#e4e7eb",
+                theme_color: "#4f46e5",
+                icons: [{ src: iconSvg, sizes: "192x192 512x512", type: "image/svg+xml", purpose: "any maskable" }]
+            };
+            const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: "application/manifest+json" });
+            const link = document.createElement("link");
+            link.rel = "manifest";
+            link.href = URL.createObjectURL(manifestBlob);
+            document.head.appendChild(link);
+
+            if ("serviceWorker" in navigator) {
+                const swCode = `
+                    const CACHE_NAME = 'nazam-user-single-v1';
+                    self.addEventListener('install', e => { self.skipWaiting(); });
+                    self.addEventListener('activate', e => { e.waitUntil(self.clients.claim()); });
+                    self.addEventListener('fetch', e => {
+                        if (e.request.method !== 'GET' || e.request.url.includes('firestore.googleapis.com')) return;
+                        e.respondWith(
+                            caches.match(e.request).then(cached => cached || fetch(e.request).then(res => {
+                                if (res && (res.status === 200 || res.type === 'opaque')) {
+                                    const copy = res.clone();
+                                    caches.open(CACHE_NAME).then(c => c.put(e.request, copy));
+                                }
+                                return res;
+                            }).catch(() => cached))
+                        );
+                    });
+                `;
+                const swBlob = new Blob([swCode], { type: "application/javascript" });
+                window.addEventListener("load", () => {
+                    navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+                });
+            }
+        })();
 
         window.addEventListener('beforeinstallprompt', (e) => {
             e.preventDefault();
@@ -1012,11 +1039,31 @@
         async function copyCurrentLyric() {
             if (!currentReadingLyric) return;
             const fullText = `${currentReadingLyric.title}\n\n${currentReadingLyric.body}`;
+
             try {
-                await navigator.clipboard.writeText(fullText);
-                showToast('Teks nazam berhasil disalin.');
-            } catch (e) {
-                showToast('Gagal menyalin teks.');
+                if (navigator.clipboard && window.isSecureContext) {
+                    await navigator.clipboard.writeText(fullText);
+                    showToast('Teks nazam berhasil disalin.');
+                    return;
+                }
+            } catch (e) {}
+
+            try {
+                const tempArea = document.createElement('textarea');
+                tempArea.value = fullText;
+                tempArea.setAttribute('readonly', '');
+                tempArea.style.position = 'fixed';
+                tempArea.style.top = '-9999px';
+                tempArea.style.left = '-9999px';
+                document.body.appendChild(tempArea);
+                tempArea.focus();
+                tempArea.select();
+                tempArea.setSelectionRange(0, tempArea.value.length);
+                const ok = document.execCommand('copy');
+                document.body.removeChild(tempArea);
+                showToast(ok ? 'Teks nazam berhasil disalin.' : 'Browser menolak akses salin teks.');
+            } catch (err) {
+                showToast('Gagal menyalin teks pada perangkat ini.');
             }
         }
 
