@@ -19,16 +19,25 @@
       var LIGHT_BG = "#e4e7eb";
       var DARK_BG  = "#181c24";
 
+      function systemIsDark() {
+        try {
+          return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        } catch (e) {
+          return false;
+        }
+      }
+
       function getInitialDark() {
         try {
-          var mode = localStorage.getItem("lyric_theme_mode") || "manual";
+          var mode = localStorage.getItem("lyric_theme_mode") || "system";
+          if (mode === "system") return systemIsDark();
           if (mode === "auto") {
             var h = new Date().getHours();
             return (h < 6 || h >= 18);
           }
           return localStorage.getItem("lyric_theme_manual") === "dark";
         } catch (e) {
-          return false;
+          return systemIsDark();
         }
       }
 
@@ -481,6 +490,7 @@
                 <div>
                     <label class="text-xs font-semibold opacity-80 block mb-2">Mode Tema</label>
                     <select id="settingThemeMode" onchange="applyThemeModeSetting()" class="w-full h-11 px-3 neu-input rounded-xl text-sm">
+                        <option value="system">Ikuti Tema HP (Otomatis)</option>
                         <option value="manual">Manual (Tombol Atas)</option>
                         <option value="auto">Otomatis Mengikuti Jam (18:00 - 06:00 Gelap)</option>
                     </select>
@@ -635,6 +645,17 @@
             showToast(isIOS ? "Ketuk ikon Bagikan, lalu 'Tambah ke Layar Utama'" : "Buka menu titik tiga browser, lalu pilih 'Instal aplikasi'");
         }
 
+        /* ===== TEMA: IKUTI TEMA HP ===== */
+        const systemDarkQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+        function systemIsDark() {
+            return !!(systemDarkQuery && systemDarkQuery.matches);
+        }
+
+        function getThemeMode() {
+            try { return localStorage.getItem("lyric_theme_mode") || "system"; } catch (e) { return "system"; }
+        }
+
         function applyThemeState(isDark) {
             const bgColor = isDark ? "#181c24" : "#e4e7eb";
             const mode = isDark ? "dark" : "light";
@@ -652,6 +673,7 @@
             const icon = document.getElementById("themeIcon");
             if (icon) icon.className = isDark ? "fa-solid fa-sun" : "fa-solid fa-moon";
 
+            // Warna bilah status / navbar browser & HP
             document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.remove());
             const mt = document.createElement("meta");
             mt.id = "metaThemeColor";
@@ -664,24 +686,50 @@
             }
         }
 
+        function resolveAndApplyTheme() {
+            const mode = getThemeMode();
+            if (mode === "system") {
+                applyThemeState(systemIsDark());
+            } else if (mode === "auto") {
+                const hour = new Date().getHours();
+                applyThemeState(hour < 6 || hour >= 18);
+            } else {
+                let manualTheme = "light";
+                try { manualTheme = localStorage.getItem("lyric_theme_manual") || "light"; } catch (e) {}
+                applyThemeState(manualTheme === "dark");
+            }
+        }
+
+        function onSystemThemeChange() {
+            if (getThemeMode() === "system") resolveAndApplyTheme();
+        }
+
+        if (systemDarkQuery) {
+            if (systemDarkQuery.addEventListener) systemDarkQuery.addEventListener("change", onSystemThemeChange);
+            else if (systemDarkQuery.addListener) systemDarkQuery.addListener(onSystemThemeChange);
+        }
+        document.addEventListener("visibilitychange", () => {
+            if (!document.hidden) resolveAndApplyTheme();
+        });
+        window.addEventListener("pageshow", resolveAndApplyTheme);
+
         function toggleThemeMode() {
             const isDark = !document.documentElement.classList.contains("dark-theme");
+            try {
+                localStorage.setItem("lyric_theme_manual", isDark ? "dark" : "light");
+                localStorage.setItem("lyric_theme_mode", "manual");
+            } catch (e) {}
+            const sel = document.getElementById("settingThemeMode");
+            if (sel) sel.value = "manual";
             applyThemeState(isDark);
-            try { localStorage.setItem("lyric_theme_manual", isDark ? "dark" : "light"); } catch (e) {}
+            showToast("Mode tema manual. Pilih 'Ikuti Tema HP' di Pengaturan untuk otomatis.");
         }
 
         function applyThemeModeSetting() {
             const sel = document.getElementById("settingThemeMode");
-            const mode = sel ? sel.value : (localStorage.getItem("lyric_theme_mode") || "manual");
+            const mode = sel ? sel.value : getThemeMode();
             try { localStorage.setItem("lyric_theme_mode", mode); } catch (e) {}
-
-            if (mode === "auto") {
-                const hour = new Date().getHours();
-                applyThemeState(hour < 6 || hour >= 18);
-            } else {
-                const manualTheme = localStorage.getItem("lyric_theme_manual") || "light";
-                applyThemeState(manualTheme === "dark");
-            }
+            resolveAndApplyTheme();
         }
 
         function refreshAdBanner() {
@@ -867,7 +915,7 @@
             updateInstallButtons();
             loadFromOfflineCache();
             initSettings();
-            applyThemeModeSetting();
+            resolveAndApplyTheme();
             renderAllViews();
             updateOfflineStorageInfo();
             refreshAdBanner();
@@ -1271,7 +1319,7 @@
             const savedBoxStyle = localStorage.getItem('lyric_box_style') || 'in-emboss';
             const savedHighlight = localStorage.getItem('lyric_highlight') || 'enabled';
             const savedAlign = localStorage.getItem('lyric_align') || 'text-left';
-            const savedThemeMode = localStorage.getItem('lyric_theme_mode') || 'manual';
+            const savedThemeMode = localStorage.getItem('lyric_theme_mode') || 'system';
 
             document.getElementById('settingFont').value = savedFont;
             document.getElementById('settingSize').value = savedSize;
