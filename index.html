@@ -16,6 +16,32 @@
     <link id="pwaManifestLink" rel="manifest" href="">
     <script>
     (function () {
+      var LIGHT_BG = "#e4e7eb";
+      var DARK_BG  = "#181c24";
+
+      function resolveInitialDark() {
+        try {
+          var mode = localStorage.getItem("lyric_theme_mode") || "manual";
+          if (mode === "auto") {
+            var h = new Date().getHours();
+            return (h < 6 || h >= 18);
+          }
+          return localStorage.getItem("lyric_theme_manual") === "dark";
+        } catch (e) {
+          return false;
+        }
+      }
+
+      var initialDark = resolveInitialDark();
+      var initialBg = initialDark ? DARK_BG : LIGHT_BG;
+
+      document.documentElement.setAttribute("data-theme", initialDark ? "dark" : "light");
+      document.documentElement.style.colorScheme = initialDark ? "dark" : "light";
+      document.documentElement.style.backgroundColor = initialBg;
+
+      var initMeta = document.getElementById("metaThemeColor");
+      if (initMeta) initMeta.setAttribute("content", initialBg);
+
       try {
         var base = location.href.split("#")[0].split("?")[0];
         var scopeUrl = base.replace(/[^\/]*$/, "");
@@ -23,7 +49,7 @@
         var svgUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 
         function createManifestDataUrl(isDark, png192, png512) {
-          var bg = isDark ? "#181c24" : "#e4e7eb";
+          var bg = isDark ? DARK_BG : LIGHT_BG;
           var icons = (png192 && png512) ? [
             { src: png192, sizes: "192x192", type: "image/png", purpose: "any" },
             { src: png512, sizes: "512x512", type: "image/png", purpose: "any" },
@@ -51,9 +77,10 @@
           return createManifestDataUrl(isDark, window.__nazamPng192, window.__nazamPng512);
         };
 
-        var initialDark = (localStorage.getItem("lyric_theme_manual") === "dark");
         var initialManifest = document.getElementById("pwaManifestLink");
-        if (initialManifest) initialManifest.href = createManifestDataUrl(initialDark, null, null);
+        if (initialManifest) {
+          initialManifest.href = createManifestDataUrl(initialDark, null, null);
+        }
 
         var img = new Image();
         img.onload = function () {
@@ -68,9 +95,11 @@
             window.__nazamPng512 = png(512);
             var ap = document.getElementById("appAppleIcon");
             if (ap) ap.href = window.__nazamPng512;
-            var isDarkNow = document.body ? document.body.classList.contains("dark-theme") : initialDark;
             var linkEl = document.getElementById("pwaManifestLink");
-            if (linkEl) linkEl.href = window.__buildNazamManifestUrl(isDarkNow);
+            if (linkEl && !linkEl.dataset.locked) {
+              linkEl.href = window.__buildNazamManifestUrl(initialDark);
+              linkEl.dataset.locked = "1";
+            }
           } catch (e) {}
         };
         img.src = svgUrl;
@@ -94,7 +123,9 @@
         window.dispatchEvent(new Event('firebase-ready'));
     </script>
     <style>
-        :root {
+        :root,
+        :root:not([data-theme="dark"]) {
+            color-scheme: light;
             --bg-main: #e4e7eb;
             --text-main: #2d3748;
             --shadow-light: -4px -4px 8px rgba(255, 255, 255, 0.9);
@@ -103,7 +134,9 @@
             --accent: #4f46e5;
         }
 
+        :root[data-theme="dark"],
         .dark-theme {
+            color-scheme: dark;
             --bg-main: #181c24;
             --text-main: #e2e8f0;
             --shadow-light: -3px -3px 8px rgba(255, 255, 255, 0.04);
@@ -620,16 +653,25 @@
 
         function syncStatusBarWithTheme(isDark) {
             const bgColor = isDark ? "#181c24" : "#e4e7eb";
-            document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.remove());
-            const mt = document.createElement("meta");
-            mt.id = "metaThemeColor";
-            mt.name = "theme-color";
-            mt.content = bgColor;
-            document.head.appendChild(mt);
-            document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+            const mode = isDark ? "dark" : "light";
+
+            document.documentElement.setAttribute("data-theme", mode);
+            document.documentElement.style.colorScheme = mode;
+            document.documentElement.style.backgroundColor = bgColor;
+
+            let mt = document.getElementById("metaThemeColor");
+            if (!mt) {
+                mt = document.createElement("meta");
+                mt.id = "metaThemeColor";
+                mt.name = "theme-color";
+                document.head.appendChild(mt);
+            }
+            mt.setAttribute("content", bgColor);
+
             const manifestLink = document.getElementById("pwaManifestLink");
-            if (manifestLink && typeof window.__buildNazamManifestUrl === "function") {
+            if (manifestLink && typeof window.__buildNazamManifestUrl === "function" && !manifestLink.dataset.locked) {
                 manifestLink.href = window.__buildNazamManifestUrl(isDark);
+                manifestLink.dataset.locked = "1";
             }
         }
 
